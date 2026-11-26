@@ -303,13 +303,14 @@
       <span class="top-right">
         <a class="navlink" href="/ratings/">Ratings</a>
         <a class="navlink" href="/films/">Film</a>
+        <a class="navlink" href="/arkiv/" id="nav-archive">Arkiv</a>
         <span class="status" id="status"><span class="dot"></span><span id="status-text">Tjekker server…</span></span>
       </span>
     </header>
 
     <section class="hero">
-      <h1>Overlays til <em>livestreams</em>, klar til OBS.</h1>
-      <p>Browser sources og kontrolpaneler til alle de overlays, der kører på denne service.</p>
+      <h1 id="hero-title">Overlays til <em>livestreams</em>, klar til OBS.</h1>
+      <p id="hero-text">Browser sources og kontrolpaneler til alle de overlays, der kører på denne service.</p>
       <div class="byline">
         <span class="byline-label">Lavet af</span>
         <span class="vanity">
@@ -421,7 +422,7 @@ const OVERLAYS = [
     links: [["Story-tracker", "/gta6/?demo=1"], ["Højre side", "/gta6/?demo=1&side=right"], ["Tællere", "/gta6-counters/"], ["Tællere ved siden af", "/gta6-counters/?layout=row"]],
     controls: [["Panel story", "/gta6/control.html"], ["Panel tællere", "/gta6-counters/control.html"]],
     info: "Story-trackeren: 91 missioner i 5 kapitler. Sæt flueben ved hver mission, når den er klaret (rækkefølgen er fri), og vælg hvad der spilles nu. Mission-læseren i <code>apps/gta6/reader</code> kan sætte missionen automatisk ud fra titlen på streamen. Tællerne: + og − i panelet, eller mods skriver <code>!death</code>, <code>!strip</code> og <code>!lucia</code> i chatten (sæt kanalen i panelet). <code>?only=1</code> viser kun én tæller." },
-  { id: "gtairl", cat: "stream", tag: "Stream", title: "GTA IRL", sub: "Steder og aktiviteter på en IRL-stream i GTA VI-stil",
+  { id: "gtairl", cat: "stream", tag: "Stream", title: "GTA IRL", archived: true, sub: "Steder og aktiviteter på en IRL-stream i GTA VI-stil",
     links: [["Missioner", "/gta-irl/?demo=1"], ["Mission passed / Wasted", "/gta-irl/alerts.html?demo=1"], ["Wanted level", "/gta-irl/wanted.html?demo=1"]], control: "/gta-irl/control.html",
     info: "Lavet til Anker. Sæt hans missioner ind i panelet, som han skriver dem, og tryk <b>Klaret</b>, når en er klaret. Så kommer <b>Mission passed</b> på skærmen. Wasted og wanted level (0–6 stjerner) styres med knapper i panelet. Tre browser sources: nuværende mission, effekterne og stjernerne. <code>?corner=</code> flytter missionen og stjernerne." },
   { id: "mafia", cat: "spil", tag: "Spil", title: "Mafia Trilogy Trackers", sub: "Story-progression — auto-opdateres via OCR",
@@ -441,6 +442,9 @@ const OVERLAYS = [
   { id: "gaester", cat: "stream", tag: "Stream", title: "Gæster", sub: "",
     image: { src: "/img/gaester.jpg", aspect: "617 / 324" },
     links: [["Overlay", "/gaester/"]], control: "/gaester/control.html" },
+  { id: "london", cat: "show", tag: "Event", title: "Powertrip", archived: true, sub: "Aggo & Lucas' plan for London — lige nu og næste stop",
+    links: [["Overlay", "/london/"]], control: "/london/control.html",
+    info: "Planen rettes live i kontrolpanelet: tilføj stop, ryk rækkefølgen og tryk videre, når de er færdige et sted." },
   { id: "livetimer", cat: "stream", tag: "Stream", title: "Live-timer", sub: "Starter og stopper selv når kanalen går live og offline",
     links: [["Overlay", "/livetimer/"]], control: "/livetimer/control.html",
     info: "Serveren tjekker kanalen hvert halve minut. Viser Dage, Timer, Minutter og Sekunder i GTA-skrift uden baggrund. Tiden lægges sammen hen over flere streams, indtil du nulstiller i panelet. <code>?corner=</code> og <code>?scale=</code> virker på overlayet." }
@@ -484,8 +488,19 @@ function card(o) {
   </article>`;
 }
 
+// /arkiv/ viser de afsluttede projekter (archived: true); forsiden viser resten.
+const ARCHIVE = location.pathname === "/arkiv" || location.pathname.startsWith("/arkiv/");
+if (ARCHIVE) {
+  document.title = "Arkiv · Dreamglow";
+  document.getElementById("hero-title").innerHTML = "Afsluttede <em>projekter</em>.";
+  document.getElementById("hero-text").textContent = "Overlays fra streams og events, der er slut. Links og kontrolpaneler virker stadig.";
+  document.getElementById("nav-archive").setAttribute("aria-current", "page");
+  document.querySelector(".channel-cta").style.display = "none";
+  document.getElementById("chips").style.display = "none";
+  document.getElementById("empty").textContent = "Intet i arkivet matcher din søgning.";
+}
 const grid = document.getElementById("grid");
-grid.innerHTML = OVERLAYS.filter((o) => !o.hidden).map(card).join("");
+grid.innerHTML = OVERLAYS.filter((o) => !o.hidden && !!o.archived === ARCHIVE).map(card).join("");
 
 // Filter + search
 let filter = "alle";

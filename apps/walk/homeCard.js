@@ -1,9 +1,9 @@
-// "Marcel Walk"-kortet til forsiden. Ligger bevidst IKKE i public/index.html:
+// "Marcel Walk"-kortet (ligger i arkivet på /arkiv/, archived: true). Ligger bevidst IKKE i public/index.html:
 // serveren indsætter det kun når WALK_SHOW_ON_HOME=1, så en skjult blok aldrig
 // kan ses via "vis kilde". Uden flaget er forsiden byte-for-byte uændret.
 export function walkEntry(base) {
   return {
-    id: "marcelwalk", cat: "show", tag: "Event", title: "Marcel Walk", sub: "Walk-overlays samlet — live km, kort og tidslinje, Danmark på verdenskort",
+    id: "marcelwalk", cat: "show", tag: "Event", title: "Marcel Walk", archived: true, sub: "Walk-overlays samlet — live km, kort og tidslinje, Danmark på verdenskort",
     image: { src: "/img/marcelwalk.png", aspect: "904 / 703" },
     links: [
       ["Overlay (følger panelet)", `${base}/overlay.html`],

@@ -210,6 +210,9 @@ app.use("/gaester", createGaesterApp({ pool }));
 app.use("/livetimer", createLiveTimerApp({ pool }));
 app.use("/gta6-counters", createGta6CountersApp({ channels, pool }));
 
+// Arkivet er forsiden i arkiv-tilstand: public/index.html viser kun archived: true på /arkiv/.
+app.get("/arkiv", (req, res, next) => (req.path === "/arkiv" ? res.redirect(301, "/arkiv/") : next()));
+
 // Hidden walk-through-Denmark overlay (apps/walk). Same idea: not on the index page,
 // only mounted at the secret address in WALK_PATH, 404 everywhere else.
 const walkPath = walkMountPath(process.env.WALK_PATH, [...OVERLAY_PREFIXES, "/api", "/health", "/img", "/_hub", "/films", "/ratings", "/kanal"]);
@@ -218,7 +221,7 @@ if (walkPath) {
   app.use(walkPath, createWalkApp());
   // Marcel Walk-kortet på forsiden er skjult, til WALK_SHOW_ON_HOME=1 (se apps/walk/homeCard.js).
   if (process.env.WALK_SHOW_ON_HOME === "1") {
-    app.get(["/", "/index.html"], async (_req, res, next) => {
+    app.get(["/", "/index.html", "/arkiv/"], async (_req, res, next) => {
       try {
         const html = await fs.readFile(path.join(__dirname, "public", "index.html"), "utf8");
         res.type("html").send(injectHomeCard(html, walkPath));
@@ -227,6 +230,7 @@ if (walkPath) {
   }
 } else if (process.env.WALK_PATH) console.warn("walk: WALK_PATH must be 3+ letters/digits/-/_ and not the name of another page — overlay not mounted.");
 
+app.get("/arkiv/", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 app.use(express.static(path.join(__dirname, "public")));
 
 const port = process.env.PORT || 3000;
