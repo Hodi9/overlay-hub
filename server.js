@@ -9,7 +9,7 @@ import brosvsbrosModule from "./apps/brosvsbros/app.cjs";
 import { createMinecraftApp } from "./apps/minecraft/app.js";
 import { createGearApp } from "./apps/gear/app.js";
 import { createGearBfApp } from "./apps/gear-bf/app.js";
-import { createGauntletApp } from "./apps/gauntlet/app.js";
+import { createGauntletApp, registerGauntletChat } from "./apps/gauntlet/app.js";
 import { createTlou2App } from "./apps/tlou2/app.js";
 import { createGta5App } from "./apps/gta5/app.js";
 import { createCyberpunkApp } from "./apps/cyberpunk/app.js";
@@ -34,6 +34,8 @@ import { createGtaIrlApp } from "./apps/gtairl/app.js";
 import { injectHomeCard } from "./apps/walk/homeCard.js";
 import { collapseLeadingSlashes } from "./collapseLeadingSlashes.js";
 import { createChannelRegistry, createChannelsRouter, createTenantDispatcher } from "./apps/_lib/channels.js";
+import { createTwitchAuthRouter } from "./apps/_lib/twitchAuth.js";
+import { createChatHub, createChatAdminRouter, createChatSettingsStore } from "./apps/_lib/chatCommands.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { createBrovsbroApp } = brovsbroModule;
@@ -66,7 +68,17 @@ const channels = createChannelRegistry({ pool });
 // link would briefly be treated as an unknown one.
 app.use((_req, _res, next) => { channels.ready.then(() => next(), next); });
 
-app.use("/api/channels", createChannelsRouter({ registry: channels }));
+// Twitch login for making and reclaiming channels (needs TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET, and
+// <site>/api/auth/twitch/callback added as a redirect URL in the Twitch developer console). Set
+// HUB_REQUIRE_TWITCH_LOGIN=1 to stop channels being made without it.
+const twitchLogin = Boolean(process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET);
+app.use("/api/auth/twitch", createTwitchAuthRouter({ registry: channels }));
+app.use("/api/channels", createChannelsRouter({ registry: channels, requireLogin: twitchLogin && process.env.HUB_REQUIRE_TWITCH_LOGIN === "1" }));
+
+// "!dg" chat commands for channels that logged in with Twitch. The host can switch the whole thing off and on
+// with /api/chat/pause and /api/chat/resume (x-admin-key = HUB_ADMIN_KEY) and see /api/chat/status; /kanal/admin.html does that.
+const chatHub = createChatHub({ registry: channels, store: pool ? createChatSettingsStore(pool) : null });
+app.use("/api/chat", createChatAdminRouter({ hub: chatHub, registry: channels }));
 app.use("/api/letterboxd", createLetterboxdApp());
 
 // "Kopiér link"-knap på alle overlay-sider. Knappen vises kun i en almindelig
@@ -168,11 +180,13 @@ app.use("/gear", createTenantDispatcher({
   factory: (context) => createGearApp(context)
 }));
 app.use("/gear-bf", createGearBfApp());
-app.use("/gauntlet", createTenantDispatcher({
+const gauntletTenants = createTenantDispatcher({
   registry: channels, pool,
   legacy: createGauntletApp({ pool }),
   factory: (context) => createGauntletApp(context)
-}));
+});
+app.use("/gauntlet", gauntletTenants);
+registerGauntletChat(chatHub, gauntletTenants);
 // A knockout tournament: the whole bracket, or only the match being played. One tournament per channel.
 app.use("/turnering", createTenantDispatcher({
   registry: channels, pool,
@@ -236,4 +250,5 @@ app.use(express.static(path.join(__dirname, "public")));
 const port = process.env.PORT || 3000;
 server.listen(port, "0.0.0.0", () => {
   console.log(`dreamglow listening on ${port}`);
+  chatHub.start().catch((error) => console.error("chat hub failed to start.", error));
 });
