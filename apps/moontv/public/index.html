@@ -18,12 +18,11 @@
   .part.off { opacity: 0; }
   .block { font-stretch: 125%; font-weight: 900; letter-spacing: -.005em; line-height: 1; }
 
-  /* Logo: a black block, top right. A flat crescent and the name, with LIVE and the time under it. */
-  .logo { position: absolute; top: var(--m); right: var(--m); background: var(--black); padding: 16px 20px 14px; display: grid; gap: 10px; }
-  .logo .mark { display: flex; align-items: center; gap: 14px; }
-  .logo svg { width: 38px; height: 38px; flex: none; display: block; }
-  .logo .name { font-size: 40px; white-space: nowrap; }
-  .logo .meta { display: flex; justify-content: space-between; align-items: center; gap: 18px; font-size: 14px; font-weight: 700; font-stretch: 112%; letter-spacing: .22em; }
+  /* Logo, top right: a grey moon that turns, with the name running round it in a tilted ring like Saturn's,
+     drawn on a canvas. LIVE and the time sit under it in a small black tag. */
+  .logo { position: absolute; top: calc(var(--m) - 22px); right: calc(var(--m) - 14px); display: grid; justify-items: end; gap: 2px; }
+  .logo canvas { display: block; width: 380px; height: 240px; }
+  .logo .meta { display: flex; justify-content: space-between; align-items: center; gap: 22px; margin-right: 14px; background: var(--black); padding: 8px 14px 7px; font-size: 14px; font-weight: 700; font-stretch: 112%; letter-spacing: .22em; }
   .logo .live { display: inline-flex; align-items: center; gap: 8px; }
   .logo .live i { width: 9px; height: 9px; border-radius: 50%; background: #d7263d; animation: blink 1.6s steps(1) infinite; }
   .logo .clock { font-variant-numeric: tabular-nums; }
@@ -66,10 +65,7 @@
   <div class="part studio off" id="studio" data-size="m"><div class="frame"></div><div class="tab block" id="studio-label"></div></div>
 
   <div class="part logo off" id="logo">
-    <div class="mark">
-      <svg viewBox="0 0 40 40" aria-hidden="true"><defs><mask id="moon"><rect width="40" height="40" fill="#fff"/><circle cx="27" cy="15" r="15" fill="#000"/></mask></defs><circle cx="20" cy="20" r="19" fill="#fff" mask="url(#moon)"/></svg>
-      <span class="name block" id="logo-name">MOON TV</span>
-    </div>
+    <canvas id="moon" width="380" height="240" aria-label="MOON TV"></canvas>
     <div class="meta"><span class="live"><i></i>LIVE</span><span class="clock" id="clock"></span></div>
   </div>
 
@@ -126,6 +122,149 @@
   }
   requestAnimationFrame(frame);
 
+  // ---- The moon logo ----
+  // The surface is made once, here, as a flat map (longitude × latitude): grey ground, a few dark seas,
+  // and a few hundred craters with a dark floor and a light rim. Nothing is downloaded.
+  // Each frame the visible half is drawn pixel by pixel from that map, turned a little further, with light
+  // from the upper left. The name runs round it on a tilted ring: the far half is drawn first, faint and
+  // mirrored, then the moon on top of it, then the near half.
+  var moon = (function () {
+    var canvas = $('moon'), ctx = canvas.getContext('2d');
+    var CSS_W = 380, CSS_H = 240, dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = CSS_W * dpr; canvas.height = CSS_H * dpr;
+
+    var TW = 768, TH = 384, tex = new Float32Array(TW * TH);
+    var seed = 7;
+    function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+    (function makeSurface() {
+      var vx = new Float32Array(TW * TH), vy = new Float32Array(TW * TH), vz = new Float32Array(TW * TH);
+      for (var j = 0; j < TH; j++) {
+        var lat = Math.PI / 2 - (j + 0.5) / TH * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
+        for (var i = 0; i < TW; i++) {
+          var lon = (i + 0.5) / TW * 2 * Math.PI, k = j * TW + i;
+          vx[k] = cl * Math.sin(lon); vy[k] = sl; vz[k] = cl * Math.cos(lon);
+          tex[k] = 0.66;
+        }
+      }
+      function stamp(count, minR, maxR, fn) {
+        for (var n = 0; n < count; n++) {
+          var u = rnd(), lat0 = Math.asin(2 * rnd() - 1), lon0 = u * 2 * Math.PI;
+          var r = minR * Math.pow(maxR / minR, Math.pow(rnd(), 2.2));
+          var cx = Math.cos(lat0) * Math.sin(lon0), cy = Math.sin(lat0), cz = Math.cos(lat0) * Math.cos(lon0);
+          var reach = r * 1.6, cosReach = Math.cos(reach);
+          var j0 = Math.max(0, Math.floor((Math.PI / 2 - lat0 - reach) / Math.PI * TH));
+          var j1 = Math.min(TH - 1, Math.ceil((Math.PI / 2 - lat0 + reach) / Math.PI * TH));
+          for (var j = j0; j <= j1; j++) for (var i = 0; i < TW; i++) {
+            var k = j * TW + i, d = vx[k] * cx + vy[k] * cy + vz[k] * cz;
+            if (d < cosReach) continue;
+            fn(k, Math.acos(Math.min(1, d)) / r, r);
+          }
+        }
+      }
+      // Seas: big soft dark patches.
+      stamp(16, 0.18, 0.5, function (k, t) { if (t < 1.6) tex[k] -= 0.24 * Math.exp(-t * t * 1.8); });
+      // Craters: dark floor, light rim, fading out past the rim. Mostly small, a few big ones.
+      stamp(320, 0.006, 0.11, function (k, t, r) {
+        var depth = Math.min(1, r * 16);
+        if (t < 0.9) tex[k] -= 0.06 * depth * (1 - t * t * 0.5);
+        tex[k] += 0.07 * depth * Math.exp(-Math.pow((t - 0.95) / 0.14, 2));
+      });
+      // Fine grain so flat areas are not smooth plastic.
+      for (var k = 0; k < tex.length; k++) tex[k] += (rnd() - 0.5) * 0.05;
+    })();
+
+    // Moon on screen: centre and radius (CSS px), its axis tipped towards us a little.
+    var MX = 190, MY = 112, MR = 70, TILT = 0.32;
+    var size = Math.ceil(MR * 2 * dpr) + 2, half = size / 2;
+    var off = document.createElement('canvas'); off.width = off.height = size;
+    var octx = off.getContext('2d'), img = octx.createImageData(size, size);
+    var px = [], pLon = [], pRow = [], pShade = [], pAlpha = [];
+    (function prepare() {
+      var L = [-0.55, 0.5, 0.67], ct = Math.cos(TILT), st = Math.sin(TILT);
+      for (var y = 0; y < size; y++) for (var x = 0; x < size; x++) {
+        var nx = (x + 0.5 - half) / (MR * dpr), ny = (half - y - 0.5) / (MR * dpr), rr = nx * nx + ny * ny;
+        if (rr > 1.02) continue;
+        var nz = Math.sqrt(Math.max(0, 1 - rr));
+        var by = ny * ct + nz * st, bz = -ny * st + nz * ct;          // tip the axis
+        var lat = Math.asin(Math.max(-1, Math.min(1, by)));
+        var lambert = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+        px.push((y * size + x) * 4);
+        pLon.push(Math.atan2(nx, bz) / (2 * Math.PI));
+        pRow.push(Math.min(TH - 1, Math.floor((Math.PI / 2 - lat) / Math.PI * TH)) * TW);
+        pShade.push(0.16 + 1.05 * Math.pow(lambert, 0.85));
+        pAlpha.push(Math.max(0, Math.min(1, (1 - Math.sqrt(rr)) * MR * dpr + 0.5)));
+      }
+    })();
+    function drawMoon(turn) {
+      var d = img.data;
+      for (var n = 0; n < px.length; n++) {
+        var u = pLon[n] + turn; u -= Math.floor(u);
+        var v = tex[pRow[n] + Math.floor(u * TW)] * pShade[n] * 255;
+        var o = px[n];
+        d[o] = d[o + 1] = d[o + 2] = v > 255 ? 255 : v; d[o + 3] = pAlpha[n] * 255;
+      }
+      octx.putImageData(img, 0, 0);
+      ctx.drawImage(off, MX - size / dpr / 2, MY - size / dpr / 2, size / dpr, size / dpr);
+    }
+
+    // The ring: letters spaced evenly round an ellipse, seen from a little above, the whole thing tilted.
+    var RX = 158, RY = 40, RING_TILT = -0.2, FS = 34;
+    var glyphs = [], total = 1, name = null;
+    function setFont() {
+      ctx.font = '900 ' + FS + 'px Archivo, "Arial Black", sans-serif';
+      if ('fontStretch' in ctx) ctx.fontStretch = 'ultra-expanded';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    }
+    function layout() {
+      setFont();
+      var text = (name || 'MOON TV').toUpperCase() + ' LIVE';
+      var gap = ctx.measureText(' ').width * 2.6, unit = [];
+      for (var i = 0; i < text.length; i++) unit.push({ ch: text[i], w: ctx.measureText(text[i]).width * 1.04 });
+      unit.push({ ch: '', w: gap });
+      var unitW = unit.reduce(function (s, g) { return s + g.w; }, 0);
+      var copies = Math.max(1, Math.round(2 * Math.PI * RX * 0.93 / unitW));
+      glyphs = []; var at = 0;
+      for (var c = 0; c < copies; c++) unit.forEach(function (g) { glyphs.push({ ch: g.ch, mid: at + g.w / 2 }); at += g.w; });
+      total = at;
+    }
+    function drawRing(spin, near) {
+      for (var i = 0; i < glyphs.length; i++) {
+        var g = glyphs[i];
+        if (!g.ch || g.ch === ' ') continue;
+        var a = g.mid / total * 2 * Math.PI - spin, c = Math.cos(a);
+        if ((c >= 0) !== near) continue;
+        ctx.save();
+        ctx.translate(Math.sin(a) * RX, c * RY);
+        ctx.scale(c, 1);
+        ctx.globalAlpha = near ? 1 : 0.38;
+        ctx.lineWidth = 5; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round';
+        ctx.strokeText(g.ch, 0, 0);
+        ctx.fillStyle = '#fff'; ctx.fillText(g.ch, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    var running = false, start = null;
+    function frame(now) {
+      if (!running) { start = null; return; }
+      if (start === null) start = now;
+      var t = (now - start) / 1000;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, CSS_W, CSS_H);
+      setFont(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var spin = t * 2 * Math.PI / 16;                       // the ring goes round in 16 s
+      ctx.save(); ctx.translate(MX, MY + 6); ctx.rotate(RING_TILT); drawRing(spin, false); ctx.restore();
+      drawMoon(t / 48);                                      // the moon turns once in 48 s
+      ctx.save(); ctx.translate(MX, MY + 6); ctx.rotate(RING_TILT); drawRing(spin, true); ctx.restore();
+      requestAnimationFrame(frame);
+    }
+    if (document.fonts && document.fonts.load) document.fonts.load('900 34px Archivo').then(function () { layout(); }).catch(function () {});
+    return {
+      setName: function (n) { if (n !== name) { name = n; layout(); } },
+      setRunning: function (on) { if (on && !running) { running = true; requestAnimationFrame(frame); } else if (!on) running = false; }
+    };
+  })();
+
   var DEMO = { phone: '12 34 56 78', items: ['Aftenens gæst er landet i studiet', 'Ring ind og stil et spørgsmål', 'Chatten bestemmer næste segment'], lower: { name: 'Gæstens navn', title: 'Aftenens gæst', visible: true } };
 
   function render(state) {
@@ -138,7 +277,8 @@
     }
     $('logo').classList.toggle('off', !show.logo);
     $('logo').classList.toggle('no-clock', !show.clock);
-    $('logo-name').textContent = plan.logo || 'MOON TV';
+    moon.setName(plan.logo || 'MOON TV');
+    moon.setRunning(Boolean(show.logo));
 
     $('studio').classList.toggle('off', !show.studio);
     $('studio').dataset.size = plan.studioSize || 'm';
