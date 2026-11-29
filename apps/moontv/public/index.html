@@ -25,7 +25,7 @@
   .logo .name { font-size: 40px; white-space: nowrap; }
   .logo .meta { display: flex; justify-content: space-between; align-items: center; gap: 18px; font-size: 14px; font-weight: 700; font-stretch: 112%; letter-spacing: .22em; }
   .logo .live { display: inline-flex; align-items: center; gap: 8px; }
-  .logo .live i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); animation: blink 1.6s steps(1) infinite; }
+  .logo .live i { width: 9px; height: 9px; border-radius: 50%; background: #d7263d; animation: blink 1.6s steps(1) infinite; }
   .logo .clock { font-variant-numeric: tabular-nums; }
   .logo.no-clock .meta { display: none; }
   @keyframes blink { 50% { opacity: .2; } }
@@ -57,8 +57,8 @@
   .lower { position: absolute; left: var(--m); bottom: calc(var(--bar) + 36px); display: grid; justify-items: start; clip-path: inset(0 100% 0 0); transition: clip-path .55s cubic-bezier(.7,0,.2,1); }
   .lower.show { clip-path: inset(0 0 0 0); }
   body.no-ticker .lower { bottom: var(--m); }
-  .lower .who { background: var(--black); padding: 14px 22px 12px; font-size: 50px; }
-  .lower .what { background: var(--ink); color: var(--black); padding: 8px 22px 7px; font-size: 18px; font-weight: 700; font-stretch: 112%; letter-spacing: .16em; }
+  .lower .who { background: var(--black); padding: 12px 19px 10px; font-size: 42.5px; }
+  .lower .what { background: var(--ink); color: var(--black); padding: 7px 19px 6px; font-size: 15.3px; font-weight: 700; font-stretch: 112%; letter-spacing: .16em; }
   .lower .what:empty { display: none; }
 </style>
 </head>
