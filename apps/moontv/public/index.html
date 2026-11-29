@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moon TV Overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..900&display=swap">
+<style>
+  /* Made for 1920 × 1080. Everything sits on the same 48 px margin; pure black and white, one typeface. */
+  :root { --m: 48px; --bar: 64px; --ink: #fff; --black: #000; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  body { position: relative; font-family: "Archivo", "Arial Black", sans-serif; color: var(--ink); text-transform: uppercase; -webkit-font-smoothing: antialiased; }
+  body.bg-preview { background: #3a3a3a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1920' height='1080'%3E%3Cdefs%3E%3CradialGradient id='g' cx='70%25' cy='30%25' r='80%25'%3E%3Cstop offset='0' stop-color='%23777'/%3E%3Cstop offset='1' stop-color='%23151515'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='1920' height='1080' fill='url(%23g)'/%3E%3C/svg%3E") center / cover; }
+  .part { transition: opacity .35s ease; }
+  .part.off { opacity: 0; }
+  .block { font-stretch: 125%; font-weight: 900; letter-spacing: -.005em; line-height: 1; }
+
+  /* Logo: a black block, top right. A flat crescent and the name, with LIVE and the time under it. */
+  .logo { position: absolute; top: var(--m); right: var(--m); background: var(--black); padding: 16px 20px 14px; display: grid; gap: 10px; }
+  .logo .mark { display: flex; align-items: center; gap: 14px; }
+  .logo svg { width: 38px; height: 38px; flex: none; display: block; }
+  .logo .name { font-size: 40px; white-space: nowrap; }
+  .logo .meta { display: flex; justify-content: space-between; align-items: center; gap: 18px; font-size: 14px; font-weight: 700; font-stretch: 112%; letter-spacing: .22em; }
+  .logo .live { display: inline-flex; align-items: center; gap: 8px; }
+  .logo .live i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); animation: blink 1.6s steps(1) infinite; }
+  .logo .clock { font-variant-numeric: tabular-nums; }
+  .logo.no-clock .meta { display: none; }
+  @keyframes blink { 50% { opacity: .2; } }
+
+  /* Studio: an empty frame. The studio camera goes under it in OBS. */
+  .studio { position: absolute; top: var(--m); left: var(--m); }
+  .studio .frame { border: 2px solid var(--ink); width: 480px; height: 270px; }
+  .studio[data-size="s"] .frame { width: 384px; height: 216px; }
+  .studio[data-size="l"] .frame { width: 576px; height: 324px; }
+  .studio .tab { display: inline-block; background: var(--black); padding: 9px 14px 8px; font-size: 17px; letter-spacing: .14em; }
+  .studio .tab:empty { display: none; }
+  body.bg-preview .studio .frame { background: rgba(255,255,255,.08); }
+
+  /* Ticker: a solid black bar along the bottom. The label and the number stand still, only the middle runs. */
+  .ticker { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bar); background: var(--black); display: flex; align-items: stretch; }
+  .ticker .label { flex: none; display: flex; align-items: center; padding: 0 22px 0 var(--m); background: var(--ink); color: var(--black); font-size: 24px; letter-spacing: .04em; }
+  .ticker .label:empty { display: none; }
+  .ticker .run { flex: 1; position: relative; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+  .ticker .track { position: absolute; top: 0; bottom: 0; left: 0; display: flex; align-items: center; white-space: nowrap; will-change: transform; }
+  .ticker .item { font-size: 26px; font-weight: 800; font-stretch: 112%; letter-spacing: .02em; }
+  /* A small crescent between the lines: the shadow only shows where it sticks out of the round box. */
+  .ticker .sep { display: inline-block; width: 14px; height: 14px; margin: 0 30px 0 26px; flex: none; border-radius: 50%; box-shadow: -4px 2px 0 0 var(--ink); }
+  .ticker .call { flex: none; display: flex; align-items: center; gap: 14px; padding: 0 var(--m) 0 24px; border-left: 1px solid rgba(255,255,255,.35); }
+  .ticker .call:empty, .ticker .call.empty { display: none; }
+  .ticker .call small { font-size: 13px; font-weight: 700; letter-spacing: .24em; opacity: .7; }
+  .ticker .call b { font-size: 26px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+
+  /* Guest strip: the name in a black block, the title in a white one under it. Wipes in from the left. */
+  .lower { position: absolute; left: var(--m); bottom: calc(var(--bar) + 36px); display: grid; justify-items: start; clip-path: inset(0 100% 0 0); transition: clip-path .55s cubic-bezier(.7,0,.2,1); }
+  .lower.show { clip-path: inset(0 0 0 0); }
+  body.no-ticker .lower { bottom: var(--m); }
+  .lower .who { background: var(--black); padding: 14px 22px 12px; font-size: 50px; }
+  .lower .what { background: var(--ink); color: var(--black); padding: 8px 22px 7px; font-size: 18px; font-weight: 700; font-stretch: 112%; letter-spacing: .16em; }
+  .lower .what:empty { display: none; }
+</style>
+</head>
+<body>
+  <div class="part studio off" id="studio" data-size="m"><div class="frame"></div><div class="tab block" id="studio-label"></div></div>
+
+  <div class="part logo off" id="logo">
+    <div class="mark">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><defs><mask id="moon"><rect width="40" height="40" fill="#fff"/><circle cx="27" cy="15" r="15" fill="#000"/></mask></defs><circle cx="20" cy="20" r="19" fill="#fff" mask="url(#moon)"/></svg>
+      <span class="name block" id="logo-name">MOON TV</span>
+    </div>
+    <div class="meta"><span class="live"><i></i>LIVE</span><span class="clock" id="clock"></span></div>
+  </div>
+
+  <div class="part lower" id="lower"><div class="who block" id="lower-name"></div><div class="what" id="lower-title"></div></div>
+
+  <div class="part ticker off" id="ticker">
+    <div class="label block" id="label"></div>
+    <div class="run" id="run"><div class="track" id="track"></div></div>
+    <div class="call" id="call"><small>CALL</small><b class="block" id="phone"></b></div>
+  </div>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  if (params.get('bg') === 'preview' || params.get('bg') === 'black') document.body.classList.add('bg-preview');
+  var demo = params.has('demo');
+  var $ = function (id) { return document.getElementById(id); };
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+
+  // Danish time, whatever the clock of the PC running OBS says.
+  var timeFmt = new Intl.DateTimeFormat('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' });
+  function tick() { $('clock').textContent = 'KBH ' + timeFmt.format(new Date()).replace('.', ':'); }
+  tick(); setInterval(tick, 5000);
+
+  // The ticker runs at a steady speed in px per second; the text is repeated until it fills twice the width,
+  // so it loops without a gap. A change of text rebuilds it, a change of speed only changes the speed.
+  var track = $('track'), run = $('run');
+  var offset = 0, half = 0, pxPerSec = 110, lastKey = null, last = 0;
+  function buildTrack(items) {
+    var key = JSON.stringify(items);
+    if (key === lastKey) return;
+    lastKey = key;
+    var once = items.map(function (item) { return '<span class="item">' + escapeHtml(item) + '</span><i class="sep"></i>'; }).join('');
+    if (!items.length) { track.innerHTML = ''; half = 0; return; }
+    track.innerHTML = once;
+    var unit = track.scrollWidth || 1, copies = Math.max(1, Math.ceil(run.clientWidth / unit));
+    var html = '';
+    for (var i = 0; i < copies; i++) html += once;
+    track.innerHTML = html + html;
+    half = track.scrollWidth / 2;
+    offset = 0;
+  }
+  function frame(now) {
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (half) {
+      offset = (offset + pxPerSec * dt) % half;
+      track.style.transform = 'translate3d(' + (-offset).toFixed(1) + 'px,0,0)';
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  var DEMO = { phone: '12 34 56 78', items: ['Aftenens gæst er landet i studiet', 'Ring ind og stil et spørgsmål', 'Chatten bestemmer næste segment'], lower: { name: 'Gæstens navn', title: 'Aftenens gæst', visible: true } };
+
+  function render(state) {
+    var plan = state.plan || {};
+    var show = plan.show || {};
+    if (demo) {
+      if (!plan.phone) plan.phone = DEMO.phone;
+      if (!plan.items || plan.items.length <= 1) plan.items = DEMO.items;
+      if (!plan.lower || !plan.lower.name) plan.lower = DEMO.lower;
+    }
+    $('logo').classList.toggle('off', !show.logo);
+    $('logo').classList.toggle('no-clock', !show.clock);
+    $('logo-name').textContent = plan.logo || 'MOON TV';
+
+    $('studio').classList.toggle('off', !show.studio);
+    $('studio').dataset.size = plan.studioSize || 'm';
+    $('studio-label').textContent = plan.studioLabel || '';
+
+    $('ticker').classList.toggle('off', !show.ticker);
+    document.body.classList.toggle('no-ticker', !show.ticker);
+    $('label').textContent = plan.label || '';
+    $('phone').textContent = plan.phone || '';
+    $('call').classList.toggle('empty', !plan.phone);
+    pxPerSec = 110 * (plan.speed || 1);
+    buildTrack(plan.items || []);
+
+    var lower = plan.lower || {};
+    if (lower.name) { $('lower-name').textContent = lower.name; $('lower-title').textContent = lower.title || ''; }
+    $('lower').classList.toggle('show', Boolean(lower.visible && lower.name));
+  }
+
+  var latest = null;
+  function apply(state) { latest = state; render(JSON.parse(JSON.stringify(state))); }
+  // The ticker's width depends on the font; build it again once the font has loaded.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { lastKey = null; if (latest) apply(latest); });
+
+  fetch('/moontv/api/state').then(function (r) { return r.json(); }).then(apply).catch(function () {});
+  var events = new EventSource('/moontv/api/events');
+  events.onmessage = function (event) { try { apply(JSON.parse(event.data)); } catch (e) {} };
+})();
+</script>
+</body>
+</html>

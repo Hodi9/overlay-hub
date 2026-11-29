@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moon TV — Kontrolpanel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Archivo:wdth,wght@100..125,800..900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --display: "Archivo", "Arial Black", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --r: 3px;
+    --bg: #0b0b0d;
+    --paper: #151518;
+    --raised: #1d1d21;
+    --ink: #ededed;
+    --muted: #9b9ba4;
+    --line: #2b2b31;
+    --danger: #e0707a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 16px 72px; background: var(--bg); color: var(--ink); font: 400 15px/1.4 "Schibsted Grotesk", system-ui, sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  a { color: var(--ink); }
+  [hidden] { display: none !important; }
+
+  .label { margin: 0 0 10px; font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0 0 8px; font: 900 clamp(40px, 9vw, 60px)/.95 var(--display); font-stretch: 125%; text-transform: uppercase; letter-spacing: -.01em; }
+  .lede { margin: 0 0 26px; color: var(--muted); font-size: 14px; }
+  section { margin-bottom: 26px; }
+
+  input[type="text"], input[type="password"], textarea {
+    width: 100%; min-width: 0; padding: 10px 12px; font: inherit; color: var(--ink);
+    background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); outline: none;
+  }
+  textarea { min-height: 120px; resize: vertical; }
+  input:focus, textarea:focus { border-color: var(--ink); }
+  button {
+    font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+    padding: 10px 12px; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r);
+  }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+
+  .box { padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
+  .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .line > input { flex: 1 1 200px; }
+  .stack { display: grid; gap: 10px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hint { margin: 0; font-size: 13px; color: var(--muted); }
+  .hint b { color: var(--ink); font-weight: 500; }
+
+  /* The guest strip: the thing that is pressed most during the show. */
+  .guest { padding: 16px; border: 1px solid var(--ink); border-radius: 4px; display: grid; gap: 10px; }
+  .guest .big { padding: 16px 18px; font-size: 13px; }
+  .guest .state { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .guest .state.on { color: var(--ink); }
+
+  .toggles button { flex: 1 1 140px; padding: 14px 12px; }
+  .sizes button { min-width: 56px; }
+  input[type="range"] { accent-color: var(--ink); height: 28px; cursor: pointer; flex: 1 1 200px; }
+  .status { min-height: 1.2em; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .status.error { color: var(--danger); }
+  @media (max-width: 560px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="label">Dreamglow · Overlay</p>
+    <h1>Moon TV</h1>
+    <p class="lede">Ankers torsdagsshow. Én browser source i OBS på 1920 × 1080: <a href="/moontv/" target="_blank">overlayet</a> (<a href="/moontv/?demo=1&amp;bg=preview" target="_blank">se det med eksempeltekst</a>). Læg overlayet øverst, og studiekameraet under det, inde i rammen.</p>
+  </header>
+
+  <section id="auth" hidden>
+    <p class="label">Adgangskode</p>
+    <div class="box">
+      <div class="line">
+        <input type="password" id="token" placeholder="Adgangskode" autocomplete="off">
+        <button class="primary" id="save-token">Gem</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Gæst på skærmen</p>
+    <div class="guest">
+      <div class="pair">
+        <input type="text" id="g-name" placeholder="Navn" maxlength="40">
+        <input type="text" id="g-title" placeholder="Titel, fx Aftenens gæst" maxlength="60">
+      </div>
+      <div class="line">
+        <button type="button" class="primary big" id="g-show">Vis på skærmen</button>
+        <button type="button" class="big" id="g-hide">Skjul</button>
+        <span class="state" id="g-state">Skjult</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Vis på overlayet</p>
+    <div class="line toggles" id="toggles"></div>
+  </section>
+
+  <section>
+    <p class="label">Ticker i bunden</p>
+    <div class="box stack">
+      <textarea id="items" placeholder="Én linje pr. nyhed" maxlength="3000"></textarea>
+      <div class="pair">
+        <input type="text" id="label" placeholder="Mærkat, fx BREAKING (tom = ingen)" maxlength="20">
+        <input type="text" id="phone" placeholder="Telefonnummer (tom = skjult)" maxlength="30">
+      </div>
+      <div class="line">
+        <span class="hint">Fart · <span id="speed-label">100 %</span></span>
+        <input type="range" id="speed" min="50" max="200" step="10" value="100" aria-label="Fart på tickeren">
+      </div>
+      <div class="line"><button type="button" class="primary" id="save-ticker">Gem ticker</button></div>
+      <p class="hint">Hver linje kører forbi for sig, med en lille måne imellem. Mærkatet står fast til venstre og nummeret til højre.</p>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Studie-rammen</p>
+    <div class="box stack">
+      <div class="line">
+        <input type="text" id="studio-label" placeholder="Tekst under rammen, fx STUDIO (tom = ingen)" maxlength="20">
+        <button type="button" id="save-studio">Gem</button>
+      </div>
+      <div class="line sizes" id="sizes"></div>
+      <p class="hint" id="studio-hint"></p>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Logo</p>
+    <div class="box">
+      <div class="line">
+        <input type="text" id="logo" placeholder="MOON TV" maxlength="20">
+        <button type="button" id="save-logo">Gem</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="status" id="status" role="status"></div>
+</div>
+
+<script>
+(function () {
+  var API = '/moontv/api';
+  var TOKEN_KEY = 'moontv-control-token';
+  // The studio frame on the 1920 × 1080 overlay, so the camera can be placed exactly under it in OBS.
+  var SIZES = { s: ['Lille', 384, 216], m: ['Mellem', 480, 270], l: ['Stor', 576, 324] };
+  var PARTS = [['logo', 'Logo'], ['clock', 'LIVE + ur'], ['studio', 'Studie-ramme'], ['ticker', 'Ticker']];
+  var state = null;
+  var rejected = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function setToken(value) { try { localStorage.setItem(TOKEN_KEY, value); } catch (e) {} }
+
+  function say(message, isError) {
+    $('status').textContent = message;
+    $('status').className = 'status' + (isError ? ' error' : '');
+    if (message && !isError) setTimeout(function () { if ($('status').textContent === message) $('status').textContent = ''; }, 2500);
+  }
+
+  function call(path, method, body) {
+    var headers = { 'x-moontv-key': getToken() };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(API + path, { method: method, headers: headers, body: body === undefined ? undefined : JSON.stringify(body) }).then(function (r) {
+      if (r.status === 401) { rejected = true; $('auth').hidden = false; say('Forkert eller manglende adgangskode.', true); throw new Error('unauthorized'); }
+      return r.json().then(function (data) {
+        if (!r.ok) { say(data.error || 'Noget gik galt — prøv igen.', true); throw new Error('failed'); }
+        rejected = false;
+        return data;
+      });
+    });
+  }
+  function save(patch, message) { return call('/plan', 'PATCH', patch).then(function (data) { render(data, true); if (message) say(message); }).catch(function () {}); }
+
+  // Fills a field from the saved state, unless it is being typed in (or force after the user saved it).
+  function fill(id, value, force) { var input = $(id); if (force || document.activeElement !== input) input.value = value; }
+
+  function render(next, force) {
+    if (!next) return;
+    state = next;
+    var plan = state.plan;
+    $('auth').hidden = !state.passwordRequired || (Boolean(getToken()) && !rejected);
+    var lower = plan.lower || {};
+    var guestTyping = document.activeElement === $('g-name') || document.activeElement === $('g-title');
+    if (!guestTyping || force) { fill('g-name', lower.name, force); fill('g-title', lower.title, force); }
+    $('g-state').textContent = lower.visible ? 'På skærmen: ' + lower.name : 'Skjult';
+    $('g-state').className = 'state' + (lower.visible ? ' on' : '');
+    $('g-hide').disabled = !lower.visible;
+
+    document.querySelectorAll('#toggles button').forEach(function (b) { b.setAttribute('aria-pressed', String(Boolean(plan.show[b.dataset.part]))); });
+    if (document.activeElement !== $('items')) $('items').value = plan.items.join('\n');
+    fill('label', plan.label, force);
+    fill('phone', plan.phone, force);
+    var speed = Math.round(plan.speed * 100);
+    if (document.activeElement !== $('speed')) $('speed').value = speed;
+    $('speed-label').textContent = speed + ' %';
+
+    fill('studio-label', plan.studioLabel, force);
+    document.querySelectorAll('#sizes button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.size === plan.studioSize)); });
+    var size = SIZES[plan.studioSize] || SIZES.m;
+    $('studio-hint').innerHTML = 'Sæt studiekameraet i OBS til <b>' + size[1] + ' × ' + size[2] + '</b> på position <b>x 48, y 48</b> (med et 1920 × 1080-canvas), så passer det præcis i rammen.';
+    fill('logo', plan.logo, force);
+  }
+
+  PARTS.forEach(function (part) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = part[1]; b.dataset.part = part[0]; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', function () { var show = {}; show[part[0]] = !state.plan.show[part[0]]; save({ show: show }); });
+    $('toggles').appendChild(b);
+  });
+  Object.keys(SIZES).forEach(function (key) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = SIZES[key][0]; b.dataset.size = key; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', function () { save({ studioSize: key }); });
+    $('sizes').appendChild(b);
+  });
+
+  $('g-show').addEventListener('click', function () {
+    var name = $('g-name').value.trim();
+    if (!name) { $('g-name').focus(); say('Skriv et navn først.', true); return; }
+    save({ lower: { name: name, title: $('g-title').value, visible: true } });
+  });
+  $('g-hide').addEventListener('click', function () { save({ lower: { visible: false } }); });
+  [$('g-name'), $('g-title')].forEach(function (input) { input.addEventListener('keydown', function (e) { if (e.key === 'Enter') $('g-show').click(); }); });
+
+  $('speed').addEventListener('input', function () { $('speed-label').textContent = $('speed').value + ' %'; });
+  $('save-ticker').addEventListener('click', function () {
+    save({ items: $('items').value, label: $('label').value, phone: $('phone').value, speed: Number($('speed').value) / 100 }, 'Tickeren er gemt.');
+  });
+  $('save-studio').addEventListener('click', function () { save({ studioLabel: $('studio-label').value }, 'Gemt.'); });
+  $('save-logo').addEventListener('click', function () { save({ logo: $('logo').value }, 'Gemt.'); });
+
+  $('token').value = getToken();
+  $('save-token').addEventListener('click', function () {
+    setToken($('token').value.trim());
+    call('/login', 'POST', {}).then(function () { say('Koden virker og er gemt på denne enhed.'); $('auth').hidden = true; }).catch(function () {});
+  });
+  $('token').addEventListener('keydown', function (event) { if (event.key === 'Enter') $('save-token').click(); });
+
+  fetch(API + '/state').then(function (r) { return r.json(); }).then(function (data) { render(data); }).catch(function () { say('Kunne ikke hente indstillingerne.', true); });
+  var events = new EventSource(API + '/events');
+  events.onmessage = function (event) { try { render(JSON.parse(event.data)); } catch (e) {} };
+})();
+</script>
+</body>
+</html>
