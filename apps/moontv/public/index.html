@@ -19,10 +19,10 @@
   .block { font-stretch: 125%; font-weight: 900; letter-spacing: -.005em; line-height: 1; }
 
   /* Logo, top right: a grey moon that turns, with the name running round it in a tilted ring like Saturn's,
-     drawn on a canvas. LIVE and the time sit under it in a small black tag. */
+     drawn on a canvas. LIVE and the time sit above it, in the corner, in a small black tag. */
   .logo { position: absolute; top: calc(var(--m) - 22px); right: calc(var(--m) - 14px); display: grid; justify-items: end; gap: 2px; }
   .logo canvas { display: block; width: 380px; height: 240px; }
-  .logo .meta { display: flex; justify-content: space-between; align-items: center; gap: 22px; margin-right: 14px; background: var(--black); padding: 8px 14px 7px; font-size: 14px; font-weight: 700; font-stretch: 112%; letter-spacing: .22em; }
+  .logo .meta { order: -1; display: flex; justify-content: space-between; align-items: center; gap: 22px; margin: 22px 14px 0 0; background: var(--black); padding: 8px 14px 7px; font-size: 14px; font-weight: 700; font-stretch: 112%; letter-spacing: .22em; }
   .logo .live { display: inline-flex; align-items: center; gap: 8px; }
   .logo .live i { width: 9px; height: 9px; border-radius: 50%; background: #d7263d; animation: blink 1.6s steps(1) infinite; }
   .logo .clock { font-variant-numeric: tabular-nums; }
