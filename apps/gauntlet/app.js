@@ -100,6 +100,19 @@ export function createGauntletApp(context = {}) {
     const at = games.findIndex((g) => g.id === from);
     return ([...games.slice(at + 1), ...games.slice(0, Math.max(at, 0))].find(playable) || { id: "" }).id;
   }
+  // Shared by the panel and the !dg chat commands, so both do exactly the same thing.
+  // Completing the game being played moves the frame on to the next one.
+  function patchGame(index, patch) {
+    const wasCurrent = currentId() === games[index].id;
+    games[index] = cleanGame(patch, games[index]);
+    if (wasCurrent && !playable(games[index])) run = { ...run, current: nextAfter(games[index].id) };
+  }
+  // A lost game: the run starts over. One more reset, every check mark off, the first game is being played again.
+  // Deaths are kept; they count for the whole event.
+  function resetRun() {
+    games = games.map((g) => ({ ...g, done: false, count: 0 }));
+    run = { ...run, resets: run.resets + 1, champions: false, current: (games.find(playable) || { id: "" }).id };
+  }
   const runId = `${stateId}:run`;
   let db = null;
   const listeners = new Set();
@@ -235,10 +248,7 @@ export function createGauntletApp(context = {}) {
     try {
       const index = games.findIndex((g) => g.id === request.params.id);
       if (index === -1) return response.status(404).json({ error: "Spillet findes ikke." });
-      const wasCurrent = currentId() === games[index].id;
-      games[index] = cleanGame(request.body, games[index]);
-      // Completing the game being played moves the frame on to the next one.
-      if (wasCurrent && !playable(games[index])) run = { ...run, current: nextAfter(games[index].id) };
+      patchGame(index, request.body);
       await commit();
       response.json(payload());
     } catch (error) {
@@ -261,8 +271,7 @@ export function createGauntletApp(context = {}) {
   // Deaths are kept; they count for the whole event.
   router.post("/api/reset", requireAuth, async (_request, response, next) => {
     try {
-      games = games.map((g) => ({ ...g, done: false, count: 0 }));
-      run = { ...run, resets: run.resets + 1, champions: false, current: (games.find(playable) || { id: "" }).id };
+      resetRun();
       await commit();
       response.json(payload());
     } catch (error) {
@@ -320,6 +329,63 @@ export function createGauntletApp(context = {}) {
     }
   });
 
+  // !dg commands from Twitch chat (apps/_lib/chatCommands.js), already checked to come from the channel's own
+  // mods or broadcaster. A game is found by its name or id however it is typed (fortnite, "rocket league",
+  // rocketleague) or by the start of its name when that is unambiguous. Returns true when something changed.
+  const squash = (text) => String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  function findGame(words) {
+    const q = squash(words.join(""));
+    if (!q) return null;
+    const exact = games.find((g) => squash(g.name) === q || squash(g.id) === q);
+    if (exact) return exact;
+    const starts = games.filter((g) => squash(g.name).startsWith(q));
+    return starts.length === 1 ? starts[0] : null;
+  }
+  const NUMBER_RE = /^[+-]?\d{1,5}$/;
+
+  function chatCommand(verb, args) {
+    if (verb === "reset") {
+      resetRun();
+      return true;
+    }
+    let words = args;
+    let amount = null;
+    if (verb === "deaths" && words.length && NUMBER_RE.test(words[words.length - 1])) {
+      amount = words[words.length - 1];
+      words = words.slice(0, -1);
+    }
+    const game = findGame(words);
+    if (!game) return false;
+    const index = games.indexOf(game);
+    if (verb === "deaths") {
+      // "!dg deaths apex 6" sets it, "+2" / "-1" adjusts it, and no number at all counts one more.
+      const next = amount === null ? game.deaths + 1 : /^[+-]/.test(amount) ? game.deaths + Number(amount) : Number(amount);
+      const deaths = Math.min(99999, Math.max(0, next));
+      if (deaths === game.deaths) return false;
+      patchGame(index, { deaths });
+      return true;
+    }
+    if (verb === "done" || verb === "undone") {
+      const done = verb === "done";
+      if (game.done === done) return false;
+      patchGame(index, { done });
+      return true;
+    }
+    if (verb === "play") {
+      if (!playable(game) || currentId() === game.id) return false;
+      run = { ...run, current: game.id };
+      return true;
+    }
+    return false;
+  }
+
+  router.chat = async (verb, args) => {
+    await router.ready;
+    const changed = chatCommand(String(verb).toLowerCase(), args || []);
+    if (changed) await commit();
+    return changed;
+  };
+
   router.use((error, _request, response, _next) => {
     console.error(error);
     response.status(500).json({ error: "Gauntlet-servicen kunne ikke gemme ændringen." });
@@ -336,4 +402,15 @@ export function createGauntletApp(context = {}) {
   });
 
   return router;
+}
+
+// Connects the commands to the chat hub: "!dg deaths fortnite 12", "!dg done apex", "!dg undone apex",
+// "!dg play lol" and "!dg reset" change the overlay of the channel the message was typed in.
+export function registerGauntletChat(hub, tenants) {
+  for (const verb of ["deaths", "done", "undone", "play", "reset"]) {
+    hub.register(verb, async ({ channelId, args }) => {
+      const instance = await tenants.instance(channelId);
+      await instance?.chat(verb, args);
+    });
+  }
 }
