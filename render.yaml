@@ -68,6 +68,8 @@ services:
         sync: false
       - key: TURNERING_CONTROL_PASSWORD
         sync: false
+      - key: CASINO_CONTROL_PASSWORD
+        sync: false
       - key: TCGGRAPH_KEY
         sync: false
       - key: RDR2DEATHS_CONTROL_PASSWORD

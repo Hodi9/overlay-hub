@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casino — Kontrolpanel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --display: "Instrument Serif", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --r: 3px;
+    --bg: #0b0b0d;
+    --paper: #151518;
+    --raised: #1d1d21;
+    --ink: #ededed;
+    --muted: #9b9ba4;
+    --line: #2b2b31;
+    --now: #c9f36b;
+    --up: #6fe08c;
+    --down: #ff9d9d;
+    --danger: #e0707a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 16px 72px; background: var(--bg); color: var(--ink); font: 400 15px/1.4 "Schibsted Grotesk", system-ui, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  a { color: var(--ink); }
+  [hidden] { display: none !important; }
+
+  .label { margin: 0 0 10px; font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0 0 8px; font: 400 clamp(40px, 9vw, 60px)/.95 var(--display); letter-spacing: -.02em; }
+  h1 em { color: var(--now); }
+  .lede { margin: 0 0 26px; color: var(--muted); font-size: 14px; }
+  section { margin-bottom: 26px; }
+
+  input[type="text"], input[type="password"] {
+    width: 100%; min-width: 0; padding: 10px 12px; font: inherit; color: var(--ink);
+    background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); outline: none;
+  }
+  input:focus { border-color: var(--ink); }
+  button, .file {
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+    padding: 10px 12px; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r);
+  }
+  button:hover, .file:hover { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary, button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  button.danger { color: var(--danger); }
+  button.win { color: var(--up); }
+  button.lose { color: var(--down); }
+  .file input { display: none; }
+
+  .box { padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
+  .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .line > input { flex: 1 1 140px; }
+  .stack { display: grid; gap: 12px; }
+  .hint { margin: 0; font-size: 13px; color: var(--muted); }
+  .add { display: grid; grid-template-columns: 1fr 180px auto; gap: 8px; }
+
+  .players { display: grid; gap: 10px; }
+  .player { display: grid; gap: 12px; padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
+  .player .top { display: grid; grid-template-columns: 56px 1fr auto; gap: 14px; align-items: center; }
+  .pic { width: 56px; height: 56px; border-radius: 50%; background: #2b2b31 center / cover no-repeat; border: 2px solid #d9d9dc; display: grid; place-items: center; font: 600 20px/1 "Schibsted Grotesk", sans-serif; }
+  .pic.has-img span { display: none; }
+  .bal { text-align: right; }
+  .bal .big { font: 400 34px/1 var(--display); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bal .sub { margin-top: 4px; font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .player.up .big, .player.up .bal .sub { color: var(--up); }
+  .player.down .big, .player.down .bal .sub { color: var(--down); }
+  .fields { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .field { display: grid; gap: 6px; }
+  .field .label { margin: 0; }
+  .field .line { flex-wrap: nowrap; }
+  .field .line input { flex: 1 1 60px; }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tools .spacer { flex: 1; }
+  .empty { color: var(--muted); font-size: 14px; }
+
+  input[type="range"] { accent-color: var(--ink); height: 28px; cursor: pointer; flex: 1 1 200px; }
+  .status { position: sticky; bottom: 12px; min-height: 1.2em; margin-top: 10px; background: var(--bg); font-size: 13px; color: var(--muted); }
+  .status.error { color: var(--danger); }
+  @media (max-width: 620px) {
+    .fields { grid-template-columns: 1fr; }
+    .add { grid-template-columns: 1fr 1fr; }
+    .add button { grid-column: span 2; padding: 14px; }
+    .player .top { grid-template-columns: 48px 1fr; }
+    .pic { width: 48px; height: 48px; }
+    .bal { grid-column: span 2; text-align: left; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="label">Dreamglow · Overlay</p>
+    <h1>Casino <em>stilling</em></h1>
+    <p class="lede">Hvor meget hver spiller er oppe, lige eller nede. Browser source i OBS: <a href="/casino/" target="_blank">listen</a> (<a href="/casino/?demo=1" target="_blank">se med eksempeltal</a>). Tilføj <code>?corner=top-right</code>, <code>bottom-left</code> o.l. for at flytte den.</p>
+  </header>
+
+  <section id="auth" hidden>
+    <p class="label">Adgangskode</p>
+    <div class="box">
+      <div class="line">
+        <input type="password" id="token" placeholder="Adgangskode" autocomplete="off">
+        <button class="primary" id="save-token">Gem</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Ny spiller</p>
+    <div class="box stack">
+      <div class="add">
+        <input type="text" id="new-name" placeholder="Navn, fx Los" maxlength="20">
+        <input type="text" id="new-start" placeholder="Startbeløb, fx 250000" inputmode="numeric">
+        <button type="button" class="primary" id="add">Tilføj</button>
+      </div>
+      <p class="hint">Startbeløbet er det, spilleren gik ind med. Er saldoen højere, står de som oppe (grøn); lavere er nede (rød); det samme er <b>Even</b>. Beløb kan skrives som 330000, 330.000 eller 330k.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="line" style="justify-content: space-between; margin-bottom: 10px;">
+      <p class="label" style="margin: 0;">Spillere</p>
+      <div class="line">
+        <button type="button" id="undo">Fortryd sidste</button>
+      </div>
+    </div>
+    <div class="players" id="players"></div>
+  </section>
+
+  <section>
+    <p class="label">Indstillinger</p>
+    <div class="box stack">
+      <div class="line">
+        <input type="text" id="title" placeholder="Overskrift over listen (tom = ingen)" maxlength="40">
+        <input type="text" id="currency" placeholder="Valuta, fx $ eller kr" maxlength="5" style="flex: 0 1 160px;">
+        <button type="button" class="primary" id="save-plan">Gem</button>
+      </div>
+      <div class="line" id="toggles"></div>
+      <div class="line">
+        <span class="hint">Størrelse · <span id="scale-label">100 %</span></span>
+        <input type="range" id="scale" min="60" max="200" step="5" value="100" aria-label="Størrelse">
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Ny runde</p>
+    <div class="box line">
+      <button type="button" class="danger" id="reset-all">Sæt alle til Even</button>
+      <span class="hint">Saldoen sættes tilbage til startbeløbet. Navne, billeder og startbeløb bliver.</span>
+    </div>
+  </section>
+
+  <div class="status" id="status" role="status"></div>
+</div>
+
+<script>
+(function () {
+  var API = '/casino/api';
+  var TOKEN_KEY = 'casino-control-token';
+  var TOGGLES = [['sort', 'Største saldo øverst'], ['showChange', 'Vis +/− linjen']];
+  var state = null, rejected = false;
+  var cards = {};
+  var profile = new URLSearchParams(location.search).get('profile');
+  var $ = function (id) { return document.getElementById(id); };
+
+  function money(n) {
+    var cur = String((state && state.plan.currency) || '');
+    var after = /[a-zæøå]/i.test(cur);
+    var abs = Math.round(Math.abs(n)), sign = n < 0 ? '−' : '';
+    return after ? sign + abs.toLocaleString('da-DK') + (cur ? ' ' + cur : '') : sign + cur + abs.toLocaleString('en-US');
+  }
+
+  function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function setToken(value) { try { localStorage.setItem(TOKEN_KEY, value); } catch (e) {} }
+
+  function say(message, isError) {
+    $('status').textContent = message;
+    $('status').className = 'status' + (isError ? ' error' : '');
+    if (message && !isError) setTimeout(function () { if ($('status').textContent === message) $('status').textContent = ''; }, 2500);
+  }
+
+  function call(path, method, body) {
+    var headers = { 'x-casino-key': getToken() };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(API + path, { method: method, headers: headers, body: body === undefined ? undefined : JSON.stringify(body) }).then(function (r) {
+      if (r.status === 401) { rejected = true; $('auth').hidden = false; say('Forkert eller manglende adgangskode.', true); throw new Error('unauthorized'); }
+      return r.json().then(function (data) {
+        if (!r.ok) { say(data.error || 'Noget gik galt — prøv igen.', true); throw new Error('failed'); }
+        rejected = false;
+        if (data.plan) render(data);
+        return data;
+      });
+    });
+  }
+  function act(path, method, body, message) { return call(path, method, body).then(function (d) { if (message) say(message); return d; }); }
+  function quiet(promise) { return promise.catch(function () {}); }
+
+  function fill(input, value) { if (document.activeElement !== input) input.value = value; }
+
+  // Shrinks a chosen picture in the browser before it is sent.
+  function shrink(file, max) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = reject;
+        img.onload = function () {
+          // Square crop from the middle, so faces fill the circle.
+          var side = Math.min(img.naturalWidth, img.naturalHeight);
+          var out = Math.min(max, side);
+          var canvas = document.createElement('canvas');
+          canvas.width = canvas.height = out;
+          canvas.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
+          resolve(canvas.toDataURL('image/webp', 0.9));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function avatarUrl(p) {
+    return API + '/avatar/' + encodeURIComponent(p.id) + '?v=' + encodeURIComponent(p.avatar) + (profile ? '&profile=' + encodeURIComponent(profile) : '');
+  }
+
+  function el(tag, props, children) {
+    var node = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      if (k === 'on') Object.keys(props.on).forEach(function (ev) { node.addEventListener(ev, props.on[ev]); });
+      else if (k === 'text') node.textContent = props[k];
+      else if (k in node) node[k] = props[k];
+      else node.setAttribute(k, props[k]);
+    });
+    (children || []).forEach(function (c) { node.appendChild(c); });
+    return node;
+  }
+
+  function onEnter(input, fn) { input.addEventListener('keydown', function (e) { if (e.key === 'Enter') fn(); }); }
+
+  // One card per player; kept between updates so typing in a field is never interrupted.
+  function makeCard(id) {
+    var path = '/players/' + encodeURIComponent(id);
+    var c = {};
+    c.pic = el('div', { className: 'pic' }, [el('span')]);
+    c.name = el('input', { type: 'text', maxLength: 20, 'aria-label': 'Navn', on: { change: function () {
+      if (c.name.value.trim()) quiet(act(path, 'PATCH', { name: c.name.value }, 'Navnet er gemt.'));
+    } } });
+    c.big = el('div', { className: 'big' });
+    c.sub = el('div', { className: 'sub' });
+    c.start = el('input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Startbeløb' });
+    c.balance = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'fx 330000', 'aria-label': 'Ny saldo' });
+    c.amount = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'fx 5000', 'aria-label': 'Beløb vundet eller tabt' });
+
+    function saveStart() { if (c.start.value.trim()) quiet(act(path, 'PATCH', { start: c.start.value }, 'Startbeløbet er rettet.').then(function () { c.start.blur(); })); }
+    function saveBalance() {
+      if (!c.balance.value.trim()) { c.balance.focus(); return; }
+      quiet(act(path, 'PATCH', { balance: c.balance.value }, 'Saldoen er sat.').then(function () { c.balance.value = ''; }));
+    }
+    function move(sign) {
+      var v = c.amount.value.trim().replace(/^[+−-]/, '');
+      if (!v) { c.amount.focus(); say('Skriv beløbet først.', true); return; }
+      quiet(act(path, 'PATCH', { delta: (sign < 0 ? '-' : '') + v }, sign < 0 ? 'Tabt: ' + v : 'Vundet: ' + v).then(function () { c.amount.value = ''; }));
+    }
+    onEnter(c.start, saveStart);
+    c.start.addEventListener('change', saveStart);
+    onEnter(c.balance, saveBalance);
+    onEnter(c.amount, function () { move(1); });
+
+    var file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', on: { change: function () {
+      var chosen = file.files && file.files[0];
+      file.value = '';
+      if (chosen) shrink(chosen, 256).then(function (dataUrl) { return quiet(act(path + '/avatar', 'PUT', { dataUrl: dataUrl }, 'Billedet er gemt.')); }, function () { say('Billedet kunne ikke læses.', true); });
+    } } });
+    c.fileLabel = el('label', { className: 'file' }, [document.createTextNode('Billede'), file]);
+    c.removePic = el('button', { type: 'button', text: 'Fjern billede', on: { click: function () { quiet(act(path + '/avatar', 'PUT', { dataUrl: '' })); } } });
+    c.up = el('button', { type: 'button', text: '↑', title: 'Op', on: { click: function () { reorder(id, -1); } } });
+    c.down = el('button', { type: 'button', text: '↓', title: 'Ned', on: { click: function () { reorder(id, 1); } } });
+    var del = el('button', { type: 'button', className: 'danger', text: 'Slet', on: { click: function () {
+      if (confirm('Fjern ' + c.name.value + ' fra listen?')) quiet(act(path, 'DELETE', undefined, 'Fjernet.'));
+    } } });
+
+    c.root = el('div', { className: 'player' }, [
+      el('div', { className: 'top' }, [c.pic, c.name, el('div', { className: 'bal' }, [c.big, c.sub])]),
+      el('div', { className: 'fields' }, [
+        el('div', { className: 'field' }, [el('span', { className: 'label', text: 'Ny saldo' }), el('div', { className: 'line' }, [c.balance, el('button', { type: 'button', className: 'primary', text: 'Sæt', on: { click: saveBalance } })])]),
+        el('div', { className: 'field' }, [el('span', { className: 'label', text: 'Vundet / tabt' }), el('div', { className: 'line' }, [c.amount,
+          el('button', { type: 'button', className: 'win', text: '+', title: 'Vundet', on: { click: function () { move(1); } } }),
+          el('button', { type: 'button', className: 'lose', text: '−', title: 'Tabt', on: { click: function () { move(-1); } } })])]),
+        el('div', { className: 'field' }, [el('span', { className: 'label', text: 'Startbeløb' }), c.start])
+      ]),
+      el('div', { className: 'tools' }, [c.fileLabel, c.removePic, el('span', { className: 'spacer' }), c.up, c.down, del])
+    ]);
+    return c;
+  }
+
+  function reorder(id, by) {
+    var ids = state.players.map(function (p) { return p.id; });
+    var at = ids.indexOf(id), to = at + by;
+    if (at === -1 || to < 0 || to >= ids.length) return;
+    ids.splice(to, 0, ids.splice(at, 1)[0]);
+    quiet(act('/order', 'PUT', { ids: ids }));
+  }
+
+  function render(next) {
+    if (!next) return;
+    state = next;
+    var plan = state.plan;
+    $('auth').hidden = !state.passwordRequired || (Boolean(getToken()) && !rejected);
+
+    var list = $('players');
+    var seen = {};
+    state.players.forEach(function (p, index) {
+      seen[p.id] = true;
+      var c = cards[p.id] || (cards[p.id] = makeCard(p.id));
+      var diff = p.balance - p.start;
+      c.root.className = 'player ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : 'even');
+      fill(c.name, p.name);
+      fill(c.start, String(p.start));
+      c.big.textContent = money(p.balance);
+      c.sub.textContent = diff === 0 ? 'Even' : (diff > 0 ? '+' : '') + money(diff);
+      c.pic.querySelector('span').textContent = p.name.charAt(0).toUpperCase();
+      c.pic.style.backgroundImage = p.avatar ? 'url("' + avatarUrl(p) + '")' : '';
+      c.pic.classList.toggle('has-img', Boolean(p.avatar));
+      c.fileLabel.firstChild.textContent = p.avatar ? 'Skift billede' : 'Billede';
+      c.removePic.hidden = !p.avatar;
+      c.up.hidden = c.down.hidden = plan.sort;
+      c.up.disabled = index === 0;
+      c.down.disabled = index === state.players.length - 1;
+      if (list.children[index] !== c.root) list.insertBefore(c.root, list.children[index] || null);
+    });
+    Object.keys(cards).forEach(function (id) { if (!seen[id]) { cards[id].root.remove(); delete cards[id]; } });
+    var empty = list.querySelector('.empty');
+    if (!state.players.length && !empty) list.appendChild(el('div', { className: 'box empty', text: 'Ingen spillere endnu — tilføj den første ovenfor.' }));
+    if (state.players.length && empty) empty.remove();
+    $('undo').disabled = !state.canUndo;
+
+    fill($('title'), plan.title);
+    fill($('currency'), plan.currency);
+    document.querySelectorAll('#toggles button').forEach(function (b) { b.setAttribute('aria-pressed', String(Boolean(plan[b.dataset.key]))); });
+    var scale = Math.round(plan.scale * 100);
+    if (document.activeElement !== $('scale')) $('scale').value = scale;
+    $('scale-label').textContent = scale + ' %';
+  }
+
+  function addPlayer() {
+    var name = $('new-name').value.trim();
+    if (!name) { $('new-name').focus(); say('Skriv et navn.', true); return; }
+    quiet(act('/players', 'POST', { name: name, start: $('new-start').value }, name + ' er tilføjet.').then(function () {
+      $('new-name').value = ''; $('new-start').value = ''; $('new-name').focus();
+    }));
+  }
+  $('add').addEventListener('click', addPlayer);
+  onEnter($('new-name'), addPlayer);
+  onEnter($('new-start'), addPlayer);
+
+  $('undo').addEventListener('click', function () { quiet(act('/undo', 'POST', {}, 'Fortrudt.')); });
+
+  $('save-plan').addEventListener('click', function () { quiet(act('/plan', 'PATCH', { title: $('title').value, currency: $('currency').value }, 'Gemt.')); });
+  onEnter($('title'), function () { $('save-plan').click(); });
+  onEnter($('currency'), function () { $('save-plan').click(); });
+  TOGGLES.forEach(function (t) {
+    var b = el('button', { type: 'button', text: t[1], on: { click: function () { var p = {}; p[t[0]] = !state.plan[t[0]]; quiet(act('/plan', 'PATCH', p)); } } });
+    b.dataset.key = t[0];
+    $('toggles').appendChild(b);
+  });
+  $('scale').addEventListener('input', function () { $('scale-label').textContent = $('scale').value + ' %'; });
+  $('scale').addEventListener('change', function () { quiet(act('/plan', 'PATCH', { scale: Number($('scale').value) / 100 })); });
+
+  $('reset-all').addEventListener('click', function () {
+    if (confirm('Sæt alle spillere tilbage til deres startbeløb (Even)?')) quiet(act('/reset-all', 'POST', {}, 'Alle står på Even.'));
+  });
+
+  $('token').value = getToken();
+  $('save-token').addEventListener('click', function () {
+    setToken($('token').value.trim());
+    quiet(call('/login', 'POST', {}).then(function () { say('Koden virker og er gemt på denne enhed.'); $('auth').hidden = true; }));
+  });
+  onEnter($('token'), function () { $('save-token').click(); });
+
+  fetch(API + '/state').then(function (r) { return r.json(); }).then(render).catch(function () { say('Kunne ikke hente listen.', true); });
+  var events = new EventSource(API + '/events');
+  events.onmessage = function (event) { try { render(JSON.parse(event.data)); } catch (e) {} };
+})();
+</script>
+</body>
+</html>
