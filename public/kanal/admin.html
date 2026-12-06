@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Chat-bot status</title>
+<style>
+  :root { --bg: #0b0b0d; --paper: #151518; --ink: #ededed; --muted: #9b9ba4; --line: #2b2b31; --accent: #c9f36b; --danger: #ff6b6b; --ok: #6ee7a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 18px; font-size: 1.7rem; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input { flex: 1; min-width: 180px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #1c1c21; color: var(--ink); font: inherit; }
+  button { font: inherit; font-weight: 700; cursor: pointer; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line); background: #1c1c21; color: var(--ink); }
+  button.on { background: var(--accent); color: #0b0b0d; border-color: var(--accent); }
+  button.off { background: var(--danger); color: #0b0b0d; border-color: var(--danger); }
+  .big { font-size: 1.5rem; font-weight: 800; }
+  .ok { color: var(--ok); } .bad { color: var(--danger); } .muted { color: var(--muted); }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .err { color: var(--danger); min-height: 1.4em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chat-bot status</h1>
+  <section>
+    <div class="row"><input id="key" type="password" placeholder="Admin-nøgle (HUB_ADMIN_KEY)" autocomplete="off"><button id="go">Vis status</button></div>
+    <p class="err" id="err"></p>
+  </section>
+  <section id="status" hidden>
+    <div class="big" id="state"></div>
+    <p class="muted" id="detail"></p>
+    <div class="row"><button class="off" id="pause">Sluk botten</button><button class="on" id="resume">Tænd botten</button></div>
+    <p class="muted">Når botten er slukket, forlader den alle chats og ignorerer alle !dg-kommandoer. Det huskes, også efter en genstart af serveren.</p>
+    <div id="chats"></div>
+  </section>
+  <section id="overview" hidden>
+    <b>Kanaler</b>
+    <ul id="channels"></ul>
+  </section>
+</div>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var key = "";
+  try { key = sessionStorage.getItem("hub-admin-key") || ""; } catch (e) { /* storage blocked */ }
+  $("key").value = key;
+  var timer = null;
+
+  function call(method, path) {
+    return fetch(path, { method: method, headers: { "x-admin-key": key } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) throw new Error(data.error || "Noget gik galt.");
+        return data;
+      });
+    });
+  }
+  function ago(iso) {
+    if (!iso) return "aldrig";
+    var s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+    return s < 90 ? s + " sek. siden" : s < 5400 ? Math.round(s / 60) + " min. siden" : Math.round(s / 3600) + " timer siden";
+  }
+  function show(status) {
+    $("status").hidden = false;
+    var on = status.state === "running";
+    $("state").textContent = on ? (status.connected || !status.verifiedChannels ? "Botten er TÆNDT" : "Botten er tændt, men ikke forbundet til Twitch") : "Botten er SLUKKET";
+    $("state").className = "big " + (on && (status.connected || !status.verifiedChannels) ? "ok" : "bad");
+    $("detail").textContent = "Følger " + status.channels.length + " af " + status.verifiedChannels + " verificerede kanaler. Kommandoer håndteret: " + status.commandsHandled + " (seneste: " + ago(status.lastCommandAt) + ")." + (status.lastError ? " Seneste fejl: " + status.lastError : "");
+    $("pause").hidden = !on;
+    $("resume").hidden = on;
+    $("chats").textContent = status.channels.length ? "Chats: " + status.channels.map(function (c) { return "#" + c; }).join(", ") : "";
+  }
+  function refresh() {
+    call("GET", "/api/chat/status").then(function (status) { $("err").textContent = ""; show(status); }).catch(function (e) { $("err").textContent = e.message; });
+  }
+  function overview() {
+    call("GET", "/api/channels/admin/overview").then(function (data) {
+      $("overview").hidden = false;
+      var list = $("channels"); list.textContent = "";
+      data.channels.forEach(function (c) {
+        var li = document.createElement("li");
+        li.textContent = (c.twitch || "(intet navn)") + " — " + (c.verified ? "bekræftet med Twitch ✓" : "IKKE bekræftet") + (c.verified && c.chat === false ? " — chat slået fra" : "") + " — " + c.id;
+        list.appendChild(li);
+      });
+    }).catch(function () { /* shown by status */ });
+  }
+  function go() {
+    key = $("key").value.trim();
+    try { sessionStorage.setItem("hub-admin-key", key); } catch (e) { /* ignore */ }
+    refresh(); overview();
+    clearInterval(timer); timer = setInterval(refresh, 10000);
+  }
+  $("go").addEventListener("click", go);
+  $("key").addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
+  $("pause").addEventListener("click", function () { if (confirm("Sluk botten for alle kanaler?")) call("POST", "/api/chat/pause").then(show).catch(function (e) { $("err").textContent = e.message; }); });
+  $("resume").addEventListener("click", function () { call("POST", "/api/chat/resume").then(show).catch(function (e) { $("err").textContent = e.message; }); });
+  if (key) go();
+})();
+</script>
+</body>
+</html>

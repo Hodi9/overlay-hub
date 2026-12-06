@@ -93,8 +93,10 @@ export function keyFromRequest(request) {
   return "";
 }
 
+// `verified` means the owner proved the Twitch account by logging in with Twitch (see twitchAuth.js).
+// Only verified channels are followed in chat for !dg commands. The Twitch user id itself stays private.
 function publicRecord(record) {
-  return { id: record.id, twitch: record.twitch || null, createdAt: record.createdAt };
+  return { id: record.id, twitch: record.twitch || null, verified: Boolean(record.twitchId), chat: !record.chatOff, createdAt: record.createdAt };
 }
 
 /**
@@ -105,6 +107,14 @@ function publicRecord(record) {
 export function createChannelRegistry({ pool = null, limit = Number(process.env.CHANNEL_LIMIT) || 500 } = {}) {
   const channels = new Map();
   const failures = createCounter({ windowMs: 10 * 60 * 1000, max: 40 });
+  const changeListeners = new Set();
+
+  // Told after a channel is created, changed or removed (the chat hub uses it to follow the right chats).
+  function changed() {
+    for (const listener of changeListeners) {
+      try { listener(); } catch (error) { console.error("channels: change listener failed.", error); }
+    }
+  }
 
   async function persist(record) {
     if (!pool) return;
@@ -171,7 +181,7 @@ export function createChannelRegistry({ pool = null, limit = Number(process.env.
     return false;
   }
 
-  async function create({ twitch = null } = {}) {
+  async function create({ twitch = null, twitchId = null } = {}) {
     if (channels.size >= limit) {
       const error = new Error("Der er ikke plads til flere kanaler lige nu.");
       error.status = 503;
@@ -185,6 +195,7 @@ export function createChannelRegistry({ pool = null, limit = Number(process.env.
       trackerHash: hashKey(trackerKey),
       mods: [],
       twitch: sanitizeTwitch(twitch),
+      twitchId: twitchId ? String(twitchId) : null,
       createdAt: new Date().toISOString()
     };
     channels.set(record.id, record);
@@ -194,6 +205,7 @@ export function createChannelRegistry({ pool = null, limit = Number(process.env.
       channels.delete(record.id);
       throw error;
     }
+    changed();
     return { id: record.id, ownerKey, trackerKey, record: publicRecord(record) };
   }
 
@@ -208,6 +220,7 @@ export function createChannelRegistry({ pool = null, limit = Number(process.env.
       channels.set(id, before);
       throw error;
     }
+    changed();
     return result;
   }
 
@@ -219,6 +232,25 @@ export function createChannelRegistry({ pool = null, limit = Number(process.env.
     publicRecord: (id) => (channels.has(id) ? publicRecord(channels.get(id)) : null),
     modList: (id) => (channels.get(id)?.mods || []).map((mod) => ({ id: mod.id, label: mod.label, createdAt: mod.createdAt })),
     findByTwitch: (name) => [...channels.values()].filter((record) => record.twitch && record.twitch === name).map((record) => record.id),
+    findByTwitchId: (twitchId) => [...channels.values()].find((record) => record.twitchId && record.twitchId === String(twitchId))?.id || null,
+    // Twitch chat name -> channel id for every verified channel. A name that more than one verified channel
+    // claims (an account was renamed and its old name taken) is left out rather than guessed at.
+    verifiedChats() {
+      const found = new Map();
+      const clashes = new Set();
+      for (const record of channels.values()) {
+        if (!record.twitchId || !record.twitch || record.chatOff) continue;
+        if (found.has(record.twitch)) clashes.add(record.twitch);
+        else found.set(record.twitch, record.id);
+      }
+      for (const name of clashes) found.delete(name);
+      return found;
+    },
+    list: () => [...channels.values()].map(publicRecord),
+    onChange(listener) {
+      changeListeners.add(listener);
+      return () => changeListeners.delete(listener);
+    },
     role,
     authorize,
     isLockedOut,
@@ -268,16 +300,40 @@ export function createChannelRegistry({ pool = null, limit = Number(process.env.
       });
     },
 
-    update(id, { twitch }) {
+    update(id, { twitch, chat }) {
       return mutate(id, (record) => {
-        if (twitch !== undefined) record.twitch = sanitizeTwitch(twitch);
+        // The owner can switch !dg commands off (and on) for their own channel.
+        if (typeof chat === "boolean") record.chatOff = !chat;
+        if (twitch !== undefined) {
+          const next = sanitizeTwitch(twitch);
+          // The name of a verified channel comes from the Twitch login; changing it by hand would make the proof worthless.
+          if (record.twitchId && next !== record.twitch) {
+            const error = new Error("Kanalen er knyttet til dit Twitch-login, så navnet kan ikke ændres her. Log ind med Twitch igen, hvis du har skiftet navn.");
+            error.status = 400;
+            throw error;
+          }
+          record.twitch = next;
+        }
         return publicRecord(record);
+      });
+    },
+
+    // The owner proved who they are by logging in with Twitch: new owner key (the old one stops working), and the
+    // Twitch name is refreshed in case the account was renamed. The tracker key and the mods' keys are left alone.
+    reissueOwner(id, { twitch }) {
+      return mutate(id, (record) => {
+        const key = `o_${randomToken(KEY_LENGTH)}`;
+        record.ownerHash = hashKey(key);
+        const name = sanitizeTwitch(twitch);
+        if (name) record.twitch = name;
+        return { ownerKey: key, record: publicRecord(record) };
       });
     },
 
     async remove(id) {
       if (!channels.delete(id)) return false;
       if (pool) await pool.query("DELETE FROM hub_channels WHERE id = $1", [id]);
+      changed();
       return true;
     }
   };
@@ -289,7 +345,7 @@ export function createChannelRegistry({ pool = null, limit = Number(process.env.
  * `adminKey` (HUB_ADMIN_KEY) lets the host reset the keys of a channel whose
  * owner lost them, or delete a channel that is being abused.
  */
-export function createChannelsRouter({ registry, adminKey = process.env.HUB_ADMIN_KEY || "" }) {
+export function createChannelsRouter({ registry, adminKey = process.env.HUB_ADMIN_KEY || "", requireLogin = false }) {
   const router = express.Router();
   const createLimit = createCounter({ windowMs: 60 * 60 * 1000, max: 6 });
 
@@ -319,6 +375,8 @@ export function createChannelsRouter({ registry, adminKey = process.env.HUB_ADMI
   }
 
   router.post("/", async (request, response) => {
+    // With Twitch login switched on for the hub, channels are only made through that login (twitchAuth.js).
+    if (requireLogin) return response.status(403).json({ error: "Log ind med Twitch for at lave en kanal." });
     const ip = request.ip || "unknown";
     if (createLimit.blocked(ip)) {
       return response.status(429).json({ error: "Du har lavet mange kanaler på kort tid. Prøv igen senere." });
@@ -330,6 +388,12 @@ export function createChannelsRouter({ registry, adminKey = process.env.HUB_ADMI
     } catch (error) {
       failure(response, error);
     }
+  });
+
+  // Host-only: every channel with its Twitch name and whether the name was proven by a Twitch login.
+  router.get("/admin/overview", (request, response) => {
+    if (!adminAuthorized(request)) return response.status(403).json({ error: "Kun serverens ejer kan det." });
+    response.json({ channels: registry.list() });
   });
 
   router.get("/:id", known, (request, response) => {
@@ -353,7 +417,7 @@ export function createChannelsRouter({ registry, adminKey = process.env.HUB_ADMI
 
   router.patch("/:id", known, requireOwner, async (request, response) => {
     try {
-      const channel = await registry.update(request.params.id, { twitch: request.body?.twitch });
+      const channel = await registry.update(request.params.id, { twitch: request.body?.twitch, chat: request.body?.chat });
       response.json({ channel });
     } catch (error) {
       failure(response, error);
@@ -499,5 +563,14 @@ export function createTenantDispatcher({ registry, pool = null, legacy, factory,
   }
 
   middleware.instanceCount = () => instances.size;
+  // The running copy of the app for a channel (created if needed), for code that is not an HTTP request,
+  // such as chat commands. Null for an unknown channel.
+  middleware.instance = async (id) => {
+    if (!registry.has(id)) return null;
+    const entry = instanceFor(id);
+    if (entry.router.ready) await entry.router.ready;
+    entry.lastUsed = Date.now();
+    return entry.router;
+  };
   return middleware;
 }

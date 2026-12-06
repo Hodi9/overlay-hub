@@ -110,7 +110,7 @@ test("the channel API: create, who-am-i, mods, rotate; mods cannot manage keys",
   assert.equal((await fetch(`${base}/api/channels/aaaaaaaaaaaa/me`)).status, 404);
 
   const publicView = await (await fetch(`${base}/api/channels/${created.id}`)).json();
-  assert.deepEqual(Object.keys(publicView).sort(), ["createdAt", "id", "twitch"], "the public view never exposes keys or hashes");
+  assert.deepEqual(Object.keys(publicView).sort(), ["chat", "createdAt", "id", "twitch", "verified"], "the public view never exposes keys or hashes");
 
   const modResponse = await fetch(`${base}/api/channels/${created.id}/mods`, { method: "POST", headers: withKey(created.ownerKey), body: JSON.stringify({ label: "Sofie" }) });
   assert.equal(modResponse.status, 201);

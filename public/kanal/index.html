@@ -92,7 +92,7 @@
     { name: "Pokémon kortåbning", panel: "/pokemon/control.html", overlays: [["Mine hits", "/pokemon/?view=pulls&set=all"], ["30th Chase List", "/pokemon/?view=chase&set=30th-celebration"]] },
     { name: "Mit gear", panel: "/gear/control.html", overlays: [["Overlay", "/gear/"]] },
     { name: "Turnering", panel: "/turnering/control.html", overlays: [["Bracket", "/turnering/"], ["Kun kampen nu", "/turnering/?view=match"]] },
-    { name: "God Gamer Gauntlet", panel: "/gauntlet/control.html", overlays: [["Overlay", "/gauntlet/"], ["Dødstæller", "/gauntlet/deaths.html"]] },
+    { name: "God Gamer Gauntlet", panel: "/gauntlet/control.html", overlays: [["Overlay", "/gauntlet/"], ["Dødstæller", "/gauntlet/deaths.html"]], note: "Moderatorer kan styre den fra chatten med !dg (fx !dg deaths fortnite 12), når kanalen er lavet med Twitch-login. Se alle kommandoer under Chat-kommandoer nedenfor." },
     { name: "Hold mod hold (Bros vs Bros)", panel: "/brosvsbros/panel", overlays: [["Scoreboard", "/brosvsbros/overlay"], ["Duel bar", "/brosvsbros/overlay?view=duel"], ["Fightcard", "/brosvsbros/overlay?view=fightcard"]], note: "Skriv holdnavne og upload logoer i kontrolpanelet." }
   ];
 
@@ -144,25 +144,45 @@
   function message(node, text, kind) { node.textContent = text || ""; node.className = "msg" + (kind ? " " + kind : ""); }
   function section(title, hint, children) { return el("section", {}, [el("h2", { text: title }), hint ? el("p", { class: "hint", text: hint }) : null].concat(children)); }
 
+  // A channel was just made (or its owner key re-issued): remember the keys and show them once.
+  function adopt(created) {
+    state.id = created.id; state.key = created.ownerKey; state.role = "owner";
+    store("hub-channel-key:" + created.id, created.ownerKey);
+    if (created.trackerKey) store("hub-channel-tracker:" + created.id, created.trackerKey);
+    rememberId(created.id);
+    state.reveal = { ownerKey: created.ownerKey, trackerKey: created.trackerKey || "(uændret)", existing: Boolean(created.existing) };
+    history.replaceState(null, "", "/kanal/?c=" + created.id);
+    load();
+  }
+
+  var LOGIN_MESSAGES = {
+    expired: "Loginet løb ud eller blev åbnet i en anden browser. Prøv igen.",
+    denied: "Du sagde nej til loginet hos Twitch, så der blev ikke lavet noget.",
+    failed: "Twitch-loginet lykkedes ikke. Prøv igen om lidt.",
+    limit: "Der er lavet mange kanaler fra din forbindelse på kort tid. Prøv igen senere."
+  };
+
   // ---- start page: create / reopen ------------------------------------------------------------
-  function renderStart() {
+  function renderStart(loginProblem) {
     view.textContent = "";
+    var loginBox = el("div");
+    view.appendChild(loginBox);
+    fetch("/api/auth/twitch/status").then(function (r) { return r.json(); }).then(function (info) {
+      if (!info.enabled) return;
+      loginBox.appendChild(section("Log ind med Twitch (anbefalet)", "Så ved vi, at kanalen er din, og dine moderatorer kan styre overlays fra chatten med !dg-kommandoer. Vi får kun dit Twitch-navn og id, aldrig din adgangskode. Har du allerede en kanal med Twitch-login, får du en ny ejer-nøgle.", [
+        el("p", { class: "note" }, [el("a", { href: "/kanal/kommandoer.html", text: "Sådan virker chat-botten, og alle kommandoer" })]),
+        el("div", { class: "row" }, [el("a", { class: "btn primary", href: "/api/auth/twitch/start", text: "Log ind med Twitch" })]),
+        loginProblem ? el("p", { class: "msg err", text: LOGIN_MESSAGES[loginProblem] || LOGIN_MESSAGES.failed }) : null
+      ]));
+    }).catch(function () { /* login is optional */ });
     var twitch = el("input", { type: "text", placeholder: "Dit Twitch-kanalnavn (valgfrit)", maxlength: "25", autocomplete: "off" });
     var status = el("p", { class: "msg" });
     var create = el("button", { type: "button", class: "primary", text: "Lav min kanal" });
     create.addEventListener("click", function () {
       create.disabled = true; message(status, "Laver kanalen …");
-      api("POST", "", { twitch: twitch.value }).then(function (created) {
-        state.id = created.id; state.key = created.ownerKey; state.role = "owner";
-        store("hub-channel-key:" + created.id, created.ownerKey);
-        store("hub-channel-tracker:" + created.id, created.trackerKey);
-        rememberId(created.id);
-        state.reveal = { ownerKey: created.ownerKey, trackerKey: created.trackerKey };
-        history.replaceState(null, "", "/kanal/?c=" + created.id);
-        load();
-      }).catch(function (error) { create.disabled = false; message(status, error.message, "err"); });
+      api("POST", "", { twitch: twitch.value }).then(adopt).catch(function (error) { create.disabled = false; message(status, error.message, "err"); });
     });
-    view.appendChild(section("Lav en ny kanal", "Du får et kanal-id, en ejer-nøgle og links til alle overlays. Nøglerne vises kun én gang, så gem dem.", [
+    view.appendChild(section("Lav en kanal uden Twitch-login", "Du får et kanal-id, en ejer-nøgle og links til alle overlays. Nøglerne vises kun én gang, så gem dem. Uden Twitch-login virker !dg-kommandoerne i chatten ikke.", [
       el("div", { class: "row" }, [twitch, create]), status
     ]));
 
@@ -239,9 +259,9 @@
         var a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "kanal-" + state.id + ".txt" });
         document.body.appendChild(a); a.click(); a.remove();
       });
-      var sec = section("Gem dine nøgler nu", "De vises kun én gang. Mister du ejer-nøglen, kan den ikke hentes igen — kun serverens ejer kan lave en ny.", [
+      var sec = section(reveal.existing ? "Din nye ejer-nøgle" : "Gem dine nøgler nu", reveal.existing ? "Du loggede ind med Twitch, så du har fået en ny ejer-nøgle. Den gamle virker ikke længere. Tracker-nøglen og mod-nøglerne er uændrede." : "De vises kun én gang. Mister du ejer-nøglen, kan du altid logge ind med Twitch igen og få en ny.", [
         el("div", { class: "secret" }, [el("b", { text: "Ejer-nøgle" }), el("code", { text: reveal.ownerKey }), copyButton("Kopiér", reveal.ownerKey)]),
-        el("div", { class: "secret" }, [el("b", { text: "Tracker-nøgle" }), el("code", { text: reveal.trackerKey }), copyButton("Kopiér", reveal.trackerKey)]),
+        reveal.existing ? null : el("div", { class: "secret" }, [el("b", { text: "Tracker-nøgle" }), el("code", { text: reveal.trackerKey }), copyButton("Kopiér", reveal.trackerKey)]),
         el("div", { class: "row", style: "margin-top:14px" }, [backup, done])
       ]);
       sec.className = "reveal";
@@ -251,7 +271,7 @@
     view.appendChild(section("Kanal " + state.id, isOwner
       ? "Du er ejer. Overlay-linkene kan sættes ind i OBS. Panel-linkene indeholder din nøgle — del dem ikke."
       : "Du er moderator. Du kan åbne panelerne og ændre fremgangen.", [
-      el("div", { class: "row" }, [el("span", { class: "tag", text: isOwner ? "Ejer" : "Moderator" }), el("code", { text: state.id })])
+      el("div", { class: "row" }, [el("span", { class: "tag", text: isOwner ? "Ejer" : "Moderator" }), state.channel && state.channel.verified ? el("span", { class: "tag", text: "Twitch ✓ " + state.channel.twitch }) : null, el("code", { text: state.id })])
     ]));
 
     var apps = el("div", { class: "apps" }, APPS.map(function (app) {
@@ -337,16 +357,26 @@
   }
 
   function renderSettings() {
-    var twitch = el("input", { type: "text", maxlength: "25", placeholder: "fx ditkanalnavn", autocomplete: "off", value: state.channel && state.channel.twitch || "" });
+    var verified = Boolean(state.channel && state.channel.verified);
+    var twitch = el("input", { type: "text", maxlength: "25", placeholder: "fx ditkanalnavn", autocomplete: "off", value: state.channel && state.channel.twitch || "", disabled: verified });
+    var chatBox = verified ? el("input", { type: "checkbox", id: "chat-on" }) : null;
+    if (chatBox) chatBox.checked = state.channel.chat !== false;
     var status = el("p", { class: "msg" });
     var save = el("button", { type: "button", class: "primary", text: "Gem" });
     save.addEventListener("click", function () {
-      api("PATCH", "/" + state.id, { twitch: twitch.value }, state.key).then(function (result) {
+      var body = { twitch: twitch.value };
+      if (chatBox) body.chat = chatBox.checked;
+      api("PATCH", "/" + state.id, body, state.key).then(function (result) {
         state.channel = result.channel; message(status, "Gemt.", "ok");
       }).catch(function (error) { message(status, error.message, "err"); });
     });
     view.appendChild(section("Indstillinger", "Twitch-kanalet bruges af dødstælleren (skriver du !died i den chat som streamer eller moderator, tæller den op) og af subathon-timeren (den lægger tid til for hver sub i chatten).", [
-      el("div", { class: "row" }, [twitch, save]), status
+      el("div", { class: "row" }, [twitch, save]),
+      verified ? el("label", { class: "note", for: "chat-on", style: "display:block;margin-top:10px" }, [chatBox, " Chat-kommandoer (!dg) er slået til i min chat"]) : el("p", { class: "note", text: "Kanalen er lavet uden Twitch-login, så !dg-kommandoerne i chatten er slået fra. Lav en ny kanal med Twitch-login for at bruge dem." }),
+      status
+    ]));
+    view.appendChild(section("Chat-kommandoer", "Din broadcaster og dine moderatorer skriver kommandoerne i din Twitch-chat. Botten svarer ikke i chatten; du ser ændringen i overlayet.", [
+      el("a", { class: "btn", href: "/kanal/kommandoer.html", target: "_blank", rel: "noopener", text: "Sådan virker det, og alle kommandoer" })
     ]));
   }
 
@@ -367,14 +397,21 @@
   // ---- go --------------------------------------------------------------------------------------
   var params = new URLSearchParams(location.search);
   var id = params.get("c");
-  if (id && /^[a-z2-7]{12}$/.test(id)) {
+  var claim = params.get("claim");
+  if (claim && /^[a-z2-7]{26}$/.test(claim)) {
+    view.textContent = "Henter din kanal …";
+    fetch("/api/auth/twitch/claim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claim: claim }) })
+      .then(function (r) { return r.json().then(function (data) { if (!r.ok) throw new Error(data.error || "Noget gik galt."); return data; }); })
+      .then(adopt)
+      .catch(function (error) { renderStart(); view.insertBefore(el("p", { class: "msg err", text: error.message }), view.firstChild); });
+  } else if (id && /^[a-z2-7]{12}$/.test(id)) {
     state.id = id;
     var fromHash = /(?:^|[#&])key=([^&]+)/.exec(location.hash || "");
     if (fromHash) { store("hub-channel-key:" + id, fromHash[1]); history.replaceState(null, "", "/kanal/?c=" + id); }
     state.key = store("hub-channel-key:" + id) || "";
     load();
   } else {
-    renderStart();
+    renderStart(params.get("login"));
   }
 })();
 </script>

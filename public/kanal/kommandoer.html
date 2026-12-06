@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sådan virker chat-botten</title>
+<style>
+  :root { --bg: #0b0b0d; --paper: #151518; --ink: #ededed; --muted: #9b9ba4; --line: #2b2b31; --accent: #c9f36b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; }
+  a { color: var(--accent); }
+  h1 { margin: 6px 0 8px; font-size: 1.9rem; }
+  h2 { margin: 28px 0 8px; font-size: 1.15rem; }
+  p, li { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; background: var(--paper); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+  code { color: var(--ink); background: #1c1c21; padding: 2px 6px; border-radius: 6px; }
+  td:first-child { white-space: nowrap; }
+  .steps li { margin-bottom: 6px; }
+  .yes { color: #6ee7a8; } .no { color: #ff6b6b; }
+  .box { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 4px 18px 10px; margin: 10px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a href="/kanal/">← Din kanal</a>
+  <h1>Sådan virker chat-botten</h1>
+  <p>Din moderator skriver en kort kommando i din Twitch-chat, og dit overlay ændrer sig med det samme. Så behøver du ikke selv åbne et kontrolpanel midt i en stream. Her er hvordan det virker, og hvad botten ikke kan.</p>
+
+  <h2>Hvordan det virker</h2>
+  <ol class="steps">
+    <li><b>Du logger ind med Twitch</b> på <a href="/kanal/">kanal-siden</a>. Det er Twitchs eget loginvindue, så vi ser aldrig din adgangskode.</li>
+    <li><b>Du får et overlay-link</b> til OBS og en ejer-nøgle til kontrolpanelerne.</li>
+    <li><b>Botten lytter med i din chat.</b> Den kigger kun efter beskeder, der starter med <code>!dg</code>.</li>
+    <li><b>Kommer beskeden fra dig eller en af dine moderatorer</b>, ændrer botten tallet i dit overlay, fx dødstallet i Fortnite. Overlayet opdaterer sig selv.</li>
+  </ol>
+
+  <h2>Hvad botten gør, og hvad den ikke gør</h2>
+  <div class="box">
+    <ul>
+      <li><span class="yes">Gør:</span> læser din chat og reagerer kun på <code>!dg</code>-kommandoer fra dig og dine moderatorer.</li>
+      <li><span class="no">Gør ikke:</span> skriver i din chat. Den er helt tavs, og du ser ændringen i overlayet.</li>
+      <li><span class="no">Gør ikke:</span> modererer, sletter beskeder, giver timeouts eller bans. Den har slet ingen rettigheder i din kanal og behøver ikke være moderator.</li>
+      <li><span class="no">Gør ikke:</span> gemmer dine chatbeskeder. Den ser dem, tjekker om de er en kommando, og glemmer dem igen.</li>
+      <li><span class="no">Gør ikke:</span> lytter til seere. Kommandoer fra almindelige seere ignoreres.</li>
+    </ul>
+  </div>
+
+  <h2>Hvad vi gemmer om dig</h2>
+  <ul>
+    <li>Dit Twitch-navn og dit Twitch-id, så vi ved, at kanalen er din.</li>
+    <li>Dine nøgler, men kun i en form, der ikke kan læses tilbage. Ikke engang serverens ejer kan se dem.</li>
+    <li>Tallene i dine overlays, fx dødstal og hvilke spil der er klaret.</li>
+  </ul>
+  <p>Vi beder ikke Twitch om nogen rettigheder, så vi kan hverken se din e-mail, dine følgere eller dine penge. Loginet bruges kun til at se, hvem du er, og bagefter smider vi det væk. Der er derfor ikke noget at tilbagekalde under dine forbindelser på Twitch.</p>
+
+  <h2>Du bestemmer</h2>
+  <ul>
+    <li><b>Slå kommandoerne fra</b> under Indstillinger på din kanal-side, når som helst. Så forlader botten din chat.</li>
+    <li><b>Mod-nøgler</b> kan du give og tage tilbage igen, når du vil.</li>
+    <li><b>Slettet kanal:</b> vil du have din kanal og alt, hvad vi har gemt, slettet, så skriv til dreamglowxd, så gør vi det.</li>
+    <li>Serverens ejer kan slukke botten for alle med det samme, hvis noget skulle gå galt.</li>
+  </ul>
+
+  <h2>Alle kommandoer</h2>
+  <p>Alle kommandoer starter med <code>!dg</code>, så de aldrig støder ind i Nightbot eller StreamElements. Kun streameren og moderatorerne i din egen chat kan bruge dem, og kun når kanalen er lavet med Twitch-login.</p>
+
+  <h2>God Gamer Gauntlet</h2>
+  <table>
+    <tr><th>Kommando</th><th>Hvad den gør</th></tr>
+    <tr><td><code>!dg deaths fortnite 12</code></td><td>Sætter dødstallet i Fortnite til 12.</td></tr>
+    <tr><td><code>!dg deaths apex +2</code></td><td>Lægger 2 til (brug <code>-1</code> for at trække fra).</td></tr>
+    <tr><td><code>!dg deaths apex</code></td><td>Tæller én død op.</td></tr>
+    <tr><td><code>!dg done apex</code></td><td>Sætter flueben ved spillet. Rammen flytter videre til næste spil.</td></tr>
+    <tr><td><code>!dg undone apex</code></td><td>Tager fluebenet af igen.</td></tr>
+    <tr><td><code>!dg play lol</code></td><td>Flytter rammen til det spil, der spilles nu.</td></tr>
+    <tr><td><code>!dg reset</code></td><td>Et tabt spil: forsøgstælleren går én op, og alle flueben tages af. Dødstal beholdes.</td></tr>
+  </table>
+  <p>Spillet kan skrives som i overlayet, med eller uden mellemrum og store bogstaver: <code>rocket league</code>, <code>rocketleague</code>, og kun starten af navnet virker, hvis den er entydig (<code>fall</code> for Fall Guys).</p>
+
+  <h2>Delt chat (Shared Chat)</h2>
+  <p>Kører I Gauntlet mod hinanden i delt chat, ændrer en kommando kun overlayet i den chat, den blev skrevet i. En moderator i den ene chat kan altså ikke ændre den andens overlay.</p>
+
+  <h2>Virker det ikke?</h2>
+  <ul>
+    <li>Kanalen skal være lavet med <b>Log ind med Twitch</b>, og kommandoer skal være slået til under Indstillinger.</li>
+    <li>Afsenderen skal være streameren eller moderator i chatten.</li>
+    <li>Tjek at spillets navn passer med overlayet.</li>
+  </ul>
+</div>
+</body>
+</html>
