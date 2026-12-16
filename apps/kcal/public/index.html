@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<title>Kcal Challenge — Overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --display: "Instrument Serif", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --ink: #ededed;
+    --muted: #b8b8c1; /* light enough to read on a bright stream */
+    --line: #2b2b31;
+    --track: #24242a;
+    --now: #c9f36b; /* the accent: lime unless the panel picks another */
+    --now-soft: rgba(201, 243, 107, .16);
+    --late: #e0707a;
+  }
+  * { box-sizing: border-box; }
+  /* The page fills the browser source and the card sits in one corner (?corner=, default top-left).
+     Everything inside is in em, so the panel's size slider and ?scale= make the whole card bigger or smaller. */
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; color: var(--ink); }
+
+  .card {
+    --gap: 48px;
+    position: absolute; top: var(--gap); left: var(--gap); width: 25em; font-size: 16px;
+    padding: 1em 1.125em 1.125em; background: rgba(11, 11, 13, .96); border: 1px solid var(--line); border-radius: 4px;
+    opacity: 0; transition: opacity .4s ease;
+  }
+  .card.on { opacity: 1; }
+  .card.bottom { top: auto; bottom: var(--gap); }
+  .card.right { left: auto; right: var(--gap); }
+  .card[data-accent="mint"] { --now: #72c99b; --now-soft: rgba(114, 201, 155, .18); }
+  .card[data-accent="blue"] { --now: #5cc8ff; --now-soft: rgba(92, 200, 255, .18); }
+  .card[data-accent="violet"] { --now: #a78bfa; --now-soft: rgba(167, 139, 250, .2); }
+  .card[data-accent="yellow"] { --now: #ffd23f; --now-soft: rgba(255, 210, 63, .16); }
+  .card[data-accent="pink"] { --now: #ff6b9a; --now-soft: rgba(255, 107, 154, .18); }
+  .card[data-accent="white"] { --now: #ededed; --now-soft: rgba(255, 255, 255, .1); }
+  .card[data-accent="orange"] { --now: #ff4c02; --now-soft: rgba(255, 76, 2, .2); }
+
+  .label { font: 500 .6875em/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; margin-bottom: .875em; }
+  .head .label { font-size: .75em; }
+  #title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  #pct { color: var(--now); }
+
+  .main { display: grid; grid-template-columns: 1fr auto; gap: 1.25em; align-items: end; }
+  .block .label { display: block; margin-bottom: .5em; }
+  .big { font: 400 3.5em/.9 var(--display); letter-spacing: -.02em; white-space: nowrap; }
+  .of { margin-top: .5em; font: 500 .75em/1 var(--mono); letter-spacing: .08em; color: var(--muted); white-space: nowrap; }
+  .time-block { text-align: right; padding-left: 1.25em; border-left: 1px solid var(--line); }
+  .time { font-size: 2.5em; }
+  /* Every digit gets the same width, so the timer does not wobble each second. */
+  .time .d { display: inline-block; width: .5em; text-align: center; }
+  .time .c { display: inline-block; width: .26em; text-align: center; }
+  .time-block .of { visibility: hidden; }
+
+  .bar { position: relative; height: .375em; margin-top: 1em; background: var(--track); border-radius: 1px; overflow: hidden; }
+  .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--now); transition: width 1.2s cubic-bezier(.2, .8, .2, 1); }
+  .card.no-bar .bar { display: none; }
+
+  .last { display: flex; gap: .75em; align-items: baseline; margin-top: .875em; padding-top: .75em; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .last .plus { font: 500 .8125em/1 var(--mono); color: var(--now); }
+  .last .food { font: 400 1.25em/1 var(--display); overflow: hidden; text-overflow: ellipsis; }
+  .card.no-last .last, .last.empty { display: none; }
+
+  /* A new line: the number glows for a moment. Goal reached: the big number takes the accent colour. */
+  .card.bump #kcal { animation: bump 1.6s ease-out; }
+  @keyframes bump { 0% { color: var(--now); } 100% { color: var(--ink); } }
+  .card.done #kcal { color: var(--now); animation: none; }
+  .card.cheer { animation: glow 2.4s ease-out; }
+  @keyframes glow { 0%, 40% { background: var(--now-soft); } 100% { background: rgba(11, 11, 13, .96); } }
+  .card.over .time { color: var(--late); }
+  .card.paused .time { opacity: .55; }
+
+  /* ?layout=row: one slim bar instead of the card. */
+  .card.row { width: auto; max-width: calc(100% - 2 * var(--gap)); padding: .75em 1em; display: flex; align-items: center; gap: 1.25em; }
+  .card.row .head { margin: 0; }
+  .card.row .main { display: flex; gap: 1.25em; align-items: center; }
+  .card.row .block .label, .card.row .of, .card.row .time-block .of { display: none; }
+  .card.row .big { font-size: 2.25em; }
+  .card.row .kcal-block { display: flex; align-items: baseline; gap: .5em; }
+  .card.row .kcal-block .of { display: inline; margin: 0; }
+  .card.row .time { font-size: 1.75em; }
+  .card.row .time-block { padding-left: 1.25em; }
+  .card.row .bar { width: 10em; margin: 0; }
+  .card.row .last { margin: 0; padding: 0 0 0 1.25em; border-top: 0; border-left: 1px solid var(--line); }
+  .card.row #pct { display: none; }
+</style>
+</head>
+<body>
+
+<div class="card" id="card">
+  <div class="head"><span class="label" id="title"></span><span class="label" id="pct"></span></div>
+  <div class="main">
+    <div class="block kcal-block">
+      <span class="label">Kcal eaten</span>
+      <div class="big" id="kcal">0</div>
+      <div class="of" id="of"></div>
+    </div>
+    <div class="block time-block">
+      <span class="label" id="time-label">Time left</span>
+      <div class="big time" id="time"></div>
+      <div class="of">&nbsp;</div>
+    </div>
+  </div>
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div class="last empty" id="last"><span class="label">Last</span><span class="plus" id="last-kcal"></span><span class="food" id="last-food"></span></div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var card = $('card');
+  var params = new URLSearchParams(location.search);
+  var demo = params.has('demo');
+  var corner = String(params.get('corner') || 'top-left').split('-');
+  card.classList.toggle('bottom', corner[0] === 'bottom');
+  card.classList.toggle('right', corner[1] === 'right');
+  card.classList.toggle('row', params.get('layout') === 'row');
+  var urlScale = parseFloat(params.get('scale'));
+  if (!(urlScale >= 0.5 && urlScale <= 3)) urlScale = 1;
+
+  var state = null;
+  var offset = 0;          // server clock minus this PC's clock
+  var shown = null;        // the number on screen right now (counts up to the real total)
+  var lastId = null;       // newest line at the last drawing; null until the first one, so nothing glows on load
+  var wasDone = null;
+  var anim = null;
+
+  var fmt = function (n) { return Math.round(n).toLocaleString('da-DK'); };
+
+  function setKcal(target) {
+    if (shown === null) { shown = target; $('kcal').textContent = fmt(target); return; }
+    var from = shown, start = performance.now(), dur = 1200;
+    cancelAnimationFrame(anim);
+    (function step(now) {
+      var t = Math.min(1, (now - start) / dur);
+      var eased = 1 - Math.pow(1 - t, 3);
+      shown = from + (target - from) * eased;
+      $('kcal').textContent = fmt(shown);
+      if (t < 1) anim = requestAnimationFrame(step); else shown = target;
+    })(start);
+  }
+
+  function clock(ms) {
+    var s = Math.ceil(ms / 1000);
+    var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+    var str = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
+    return str.split('').map(function (ch) { return ch === ':' ? '<span class="c">:</span>' : '<span class="d">' + ch + '</span>'; }).join('');
+  }
+
+  var lastClock = '';
+  function tick() {
+    if (!state) return;
+    var plan = state.plan, timer = state.timer;
+    var now = Date.now() + offset;
+    var used = Math.max(0, timer.elapsedMs + (timer.startedAt ? now - timer.startedAt : 0));
+    var left = Math.max(0, plan.durationMs - used);
+    var html = clock(left);
+    if (html !== lastClock) { $('time').innerHTML = html; lastClock = html; }
+    var over = left <= 0;
+    card.classList.toggle('over', over);
+    card.classList.toggle('paused', !timer.startedAt && !over && timer.elapsedMs > 0);
+    $('time-label').textContent = over ? "Time's up" : (!timer.startedAt && timer.elapsedMs > 0 ? 'Paused' : 'Time left');
+  }
+
+  function render(next) {
+    state = next;
+    offset = typeof next.serverNow === 'number' ? next.serverNow - Date.now() : 0;
+    var plan = state.plan;
+    if (demo && !state.entries.length) {
+      state.entries = [{ id: 'demo', kcal: 550, food: 'Big Mac' }];
+      state.total = 4250;
+      if (!state.timer.startedAt && !state.timer.elapsedMs) state.timer = { startedAt: Date.now() + offset - (plan.durationMs - (13 * 3600 + 42 * 60 + 8) * 1000), elapsedMs: 0 };
+    }
+    card.dataset.accent = plan.accent || 'lime';
+    card.style.fontSize = 16 * (Number(plan.scale) || 1) * urlScale + 'px';
+    card.classList.toggle('no-last', !plan.showLast);
+    card.classList.toggle('no-bar', !plan.showBar);
+    $('title').textContent = plan.title || '';
+
+    var total = Math.max(0, state.total);
+    var pct = Math.min(100, (total / plan.goal) * 100);
+    $('pct').textContent = Math.floor(pct) + ' %';
+    $('of').textContent = '/ ' + fmt(plan.goal) + ' kcal';
+    $('fill').style.width = pct + '%';
+    setKcal(total);
+
+    var newest = state.entries[state.entries.length - 1];
+    $('last').classList.toggle('empty', !newest);
+    if (newest) {
+      $('last-kcal').textContent = (newest.kcal > 0 ? '+' : '−') + fmt(Math.abs(newest.kcal));
+      $('last-food').textContent = newest.food || '';
+    }
+    var newId = newest ? newest.id : '';
+    if (lastId !== null && newId !== lastId && newest && newest.kcal > 0) {
+      card.classList.remove('bump'); void card.offsetWidth; card.classList.add('bump');
+    }
+    lastId = newId;
+
+    var done = total >= plan.goal;
+    if (wasDone === false && done) { card.classList.remove('cheer'); void card.offsetWidth; card.classList.add('cheer'); }
+    card.classList.toggle('done', done);
+    wasDone = done;
+
+    tick();
+    card.classList.add('on');
+  }
+
+  setInterval(tick, 250);
+  fetch('/kcal/api/state').then(function (r) { return r.json(); }).then(render).catch(function () {});
+  var events = new EventSource('/kcal/api/events');
+  events.onmessage = function (event) { try { render(JSON.parse(event.data)); } catch (e) {} };
+})();
+</script>
+
+</body>
+</html>

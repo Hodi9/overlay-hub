@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kcal Challenge — Kontrolpanel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --display: "Instrument Serif", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --r: 3px;
+    --bg: #0b0b0d;
+    --paper: #151518;
+    --raised: #1d1d21;
+    --ink: #ededed;
+    --muted: #9b9ba4;
+    --line: #2b2b31;
+    --now: #c9f36b;
+    --danger: #e0707a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 16px 72px; background: var(--bg); color: var(--ink); font: 400 15px/1.4 "Schibsted Grotesk", system-ui, sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  a { color: var(--ink); }
+  [hidden] { display: none !important; }
+
+  .label { margin: 0 0 10px; font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0 0 8px; font: 400 clamp(40px, 9vw, 60px)/.95 var(--display); letter-spacing: -.02em; }
+  h1 em { color: var(--now); }
+  .lede { margin: 0 0 26px; color: var(--muted); font-size: 14px; }
+  section { margin-bottom: 26px; }
+
+  input[type="text"], input[type="password"], input[type="number"] {
+    width: 100%; min-width: 0; padding: 10px 12px; font: inherit; color: var(--ink);
+    background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); outline: none;
+  }
+  input:focus { border-color: var(--ink); }
+  button {
+    font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+    padding: 10px 12px; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r);
+  }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary, button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  button.danger { color: var(--danger); }
+
+  .box { padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
+  .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .line > input { flex: 1 1 160px; }
+  .stack { display: grid; gap: 12px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* The two numbers at the top: what the overlay shows right now. */
+  .now { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink); border-radius: 4px; }
+  .now > div { padding: 16px 18px; }
+  .now > div + div { border-left: 1px solid var(--line); }
+  .now .big { font: 400 52px/1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .now .sub { margin-top: 6px; font: 500 11px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .bar { height: 6px; margin-top: 12px; background: #24242a; border-radius: 1px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: var(--now); transition: width .6s ease; }
+
+  .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .quick button { padding: 16px 6px; font-size: 13px; }
+  .add { display: grid; grid-template-columns: 120px 1fr auto; gap: 8px; }
+  .add button { padding: 0 18px; }
+  .timer-btns button { flex: 1 1 120px; padding: 16px 12px; font-size: 13px; }
+
+  .log { margin: 0; padding: 0; list-style: none; max-height: 340px; overflow-y: auto; border-top: 1px solid var(--line); }
+  .log li { display: grid; grid-template-columns: 54px 76px 1fr auto; gap: 10px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .log .t { font: 500 11px/1 var(--mono); color: var(--muted); }
+  .log .k { font: 500 13px/1 var(--mono); color: var(--now); text-align: right; }
+  .log .k.neg { color: var(--danger); }
+  .log .f { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log button { padding: 6px 9px; }
+  .log .empty { display: block; color: var(--muted); font-size: 13px; padding: 12px 2px; }
+
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatch { width: 34px; height: 34px; padding: 0; border: 2px solid transparent; }
+  .swatch[aria-pressed="true"] { border-color: var(--ink); background: var(--c); outline: 2px solid var(--bg); outline-offset: -4px; }
+  input[type="range"] { accent-color: var(--ink); height: 28px; cursor: pointer; flex: 1 1 200px; }
+  .cmds { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+  .cmds code { display: inline-block; min-width: 150px; font: 500 12px/1.4 var(--mono); color: var(--ink); }
+  .chat-state { font-size: 13px; color: var(--muted); }
+  .chat-state.on { color: var(--now); }
+  .log .by { color: var(--muted); font-size: 12px; }
+  .status { position: sticky; bottom: 12px; min-height: 1.2em; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .status.error { color: var(--danger); }
+  @media (max-width: 560px) {
+    .pair, .now { grid-template-columns: 1fr; }
+    .now > div + div { border-left: 0; border-top: 1px solid var(--line); }
+    .quick { grid-template-columns: repeat(3, 1fr); }
+    .add { grid-template-columns: 1fr 1fr; }
+    .add button { grid-column: span 2; padding: 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="label">Dreamglow · Overlay</p>
+    <h1>Kcal <em>Challenge</em></h1>
+    <p class="lede">Kcal-tæller og nedtælling. Browser source i OBS: <a href="/kcal/" target="_blank">kortet</a> eller <a href="/kcal/?layout=row" target="_blank">den smalle bjælke</a> (<a href="/kcal/?demo=1" target="_blank">se med eksempeltal</a>). Tilføj <code>&amp;corner=bottom-right</code> o.l. for at flytte det.</p>
+  </header>
+
+  <section id="auth" hidden>
+    <p class="label">Adgangskode</p>
+    <div class="box">
+      <div class="line">
+        <input type="password" id="token" placeholder="Adgangskode" autocomplete="off">
+        <button class="primary" id="save-token">Gem</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="now">
+      <div>
+        <div class="big" id="total">0</div>
+        <div class="sub" id="total-sub">af 10.000 kcal</div>
+        <div class="bar"><div class="fill" id="fill"></div></div>
+      </div>
+      <div>
+        <div class="big" id="left">24:00:00</div>
+        <div class="sub" id="left-sub">Tid tilbage · ikke startet</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Spist</p>
+    <div class="box stack">
+      <div class="quick" id="quick"></div>
+      <div class="add">
+        <input type="number" id="add-kcal" placeholder="kcal" inputmode="numeric">
+        <input type="text" id="add-food" placeholder="Hvad, fx Big Mac (kan stå tomt)" maxlength="60">
+        <button type="button" class="primary" id="add">Tilføj</button>
+      </div>
+      <p class="hint">Hurtigknapperne bruger navnet i feltet, hvis der står et. Enter i felterne tilføjer.</p>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Timer</p>
+    <div class="box stack">
+      <div class="line timer-btns">
+        <button type="button" class="primary" id="t-start">Start</button>
+        <button type="button" id="t-pause">Pause</button>
+      </div>
+      <div class="line">
+        <input type="text" id="t-set" placeholder="Ret tid tilbage, fx 13:42:08">
+        <button type="button" id="t-save">Sæt</button>
+      </div>
+      <div class="line" id="nudge"></div>
+      <p class="hint">Timeren tæller videre på serveren, også hvis OBS eller panelet lukkes.</p>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Liste</p>
+    <div class="box stack">
+      <div class="line">
+        <button type="button" id="undo">Fortryd sidste</button>
+        <input type="number" id="set-total" placeholder="Ret totalen til…" inputmode="numeric">
+        <button type="button" id="save-total">Ret</button>
+      </div>
+      <ul class="log" id="log"></ul>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Chat-kommandoer</p>
+    <div class="box stack">
+      <div class="line">
+        <input type="text" id="chat-channel" placeholder="Twitch-kanal, fx streamerens navn (tom = chat slået fra)">
+        <button type="button" class="primary" id="save-chat">Gem</button>
+      </div>
+      <div class="pair">
+        <input type="text" id="kcal-cmd" placeholder="Kcal-kommando, fx kcal" maxlength="21">
+        <input type="text" id="timer-cmd" placeholder="Timer-kommando (tom = ingen)" maxlength="21">
+      </div>
+      <div class="chat-state" id="chat-state">Chat er slået fra.</div>
+      <ul class="cmds" id="cmds"></ul>
+      <p class="hint">Kun streameren og mods kan bruge kommandoerne. Skriver to mods præcis det samme inden for 5 sekunder, tæller det kun én gang.</p>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Indstillinger</p>
+    <div class="box stack">
+      <input type="text" id="title" placeholder="Titel på overlayet (tom = ingen)" maxlength="40">
+      <div class="pair">
+        <input type="number" id="goal" placeholder="Mål i kcal" min="1">
+        <input type="number" id="hours" placeholder="Varighed i timer" min="0.1" step="0.5">
+      </div>
+      <div class="line"><button type="button" class="primary" id="save-plan">Gem</button></div>
+      <div class="line" id="toggles"></div>
+      <div class="swatches" id="swatches"></div>
+      <div class="line">
+        <span class="hint">Størrelse · <span id="scale-label">100 %</span></span>
+        <input type="range" id="scale" min="60" max="200" step="5" value="100" aria-label="Størrelse">
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="label">Start forfra</p>
+    <div class="box line">
+      <button type="button" class="danger" id="reset-all">Nulstil kcal og timer</button>
+      <span class="hint">Titel, mål og farver bliver.</span>
+    </div>
+  </section>
+
+  <div class="status" id="status" role="status"></div>
+</div>
+
+<script>
+(function () {
+  var API = '/kcal/api';
+  var TOKEN_KEY = 'kcal-control-token';
+  var HOUR = 3600000;
+  var QUICK = [100, 250, 500, 750, 1000];
+  var ACCENTS = { lime: '#c9f36b', mint: '#72c99b', blue: '#5cc8ff', violet: '#a78bfa', yellow: '#ffd23f', pink: '#ff6b9a', white: '#ededed', orange: '#ff4c02' };
+  var NUDGE = [['−10 min', -600000], ['−1 min', -60000], ['+1 min', 60000], ['+10 min', 600000], ['+1 t', HOUR]];
+  var TOGGLES = [['showBar', 'Bjælke'], ['showLast', 'Seneste mad']];
+  var state = null, offset = 0, rejected = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (n) { return Math.round(n).toLocaleString('da-DK'); };
+
+  function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function setToken(value) { try { localStorage.setItem(TOKEN_KEY, value); } catch (e) {} }
+
+  function say(message, isError) {
+    $('status').textContent = message;
+    $('status').className = 'status' + (isError ? ' error' : '');
+    if (message && !isError) setTimeout(function () { if ($('status').textContent === message) $('status').textContent = ''; }, 2500);
+  }
+
+  function call(path, method, body) {
+    var headers = { 'x-kcal-key': getToken() };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(API + path, { method: method, headers: headers, body: body === undefined ? undefined : JSON.stringify(body) }).then(function (r) {
+      if (r.status === 401) { rejected = true; $('auth').hidden = false; say('Forkert eller manglende adgangskode.', true); throw new Error('unauthorized'); }
+      return r.json().then(function (data) {
+        if (!r.ok) { say(data.error || 'Noget gik galt — prøv igen.', true); throw new Error('failed'); }
+        rejected = false;
+        if (data.plan) render(data, true);
+        return data;
+      });
+    });
+  }
+  function act(path, method, body, message) { return call(path, method, body).then(function () { if (message) say(message); }).catch(function () {}); }
+
+  function fill(id, value, force) { var input = $(id); if (force || document.activeElement !== input) input.value = value; }
+
+  function clock(ms) {
+    var s = Math.ceil(ms / 1000);
+    var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+  function hhmm(at) { var d = new Date(at); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
+
+  function tick() {
+    if (!state) return;
+    var plan = state.plan, timer = state.timer;
+    var used = Math.max(0, timer.elapsedMs + (timer.startedAt ? Date.now() + offset - timer.startedAt : 0));
+    var left = Math.max(0, plan.durationMs - used);
+    $('left').textContent = clock(left);
+    var what = left <= 0 ? 'tiden er gået' : timer.startedAt ? 'kører' : used > 0 ? 'på pause' : 'ikke startet';
+    $('left-sub').textContent = 'Tid tilbage · ' + what;
+    $('t-start').disabled = Boolean(timer.startedAt) || left <= 0;
+    $('t-pause').disabled = !timer.startedAt;
+    $('t-start').textContent = used > 0 && !timer.startedAt ? 'Fortsæt' : 'Start';
+  }
+
+  function render(next, force) {
+    if (!next) return;
+    state = next;
+    offset = typeof next.serverNow === 'number' ? next.serverNow - Date.now() : 0;
+    var plan = state.plan;
+    $('auth').hidden = !state.passwordRequired || (Boolean(getToken()) && !rejected);
+
+    $('total').textContent = fmt(state.total);
+    var pct = Math.max(0, Math.min(100, state.total / plan.goal * 100));
+    $('total-sub').textContent = 'af ' + fmt(plan.goal) + ' kcal · ' + Math.floor(pct) + ' %' + (state.total >= plan.goal ? ' · målet er nået' : ' · ' + fmt(plan.goal - state.total) + ' tilbage');
+    $('fill').style.width = pct + '%';
+    tick();
+
+    var log = $('log');
+    log.innerHTML = '';
+    if (!state.entries.length) {
+      var empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = 'Intet spist endnu.'; log.appendChild(empty);
+    }
+    state.entries.slice().reverse().forEach(function (entry) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="t"></span><span class="k"></span><span class="f"></span><button type="button" title="Slet linjen">×</button>';
+      li.querySelector('.t').textContent = hhmm(entry.at);
+      li.querySelector('.k').textContent = (entry.kcal > 0 ? '+' : '−') + fmt(Math.abs(entry.kcal));
+      li.querySelector('.k').classList.toggle('neg', entry.kcal < 0);
+      li.querySelector('.f').textContent = entry.food || '—';
+      if (entry.by) { var by = document.createElement('span'); by.className = 'by'; by.textContent = ' · ' + entry.by; li.querySelector('.f').appendChild(by); }
+      li.querySelector('button').addEventListener('click', function () {
+        if (confirm('Slet ' + (entry.food || 'linjen') + ' (' + entry.kcal + ' kcal)?')) act('/entries/' + encodeURIComponent(entry.id), 'DELETE', undefined, 'Slettet.');
+      });
+      log.appendChild(li);
+    });
+    $('undo').disabled = !state.entries.length;
+
+    fill('chat-channel', plan.chatChannel, force);
+    fill('kcal-cmd', '!' + plan.kcalCommand, force);
+    fill('timer-cmd', plan.timerCommand ? '!' + plan.timerCommand : '', force);
+    var listening = plan.chatChannel && state.chatListening === plan.chatChannel;
+    $('chat-state').textContent = !plan.chatChannel ? 'Chat er slået fra — kun panelet tæller.' : listening ? 'Lytter i #' + plan.chatChannel + "'s chat." : 'Forbinder til #' + plan.chatChannel + '…';
+    $('chat-state').className = 'chat-state' + (listening ? ' on' : '');
+    var k = '!' + plan.kcalCommand, t = '!' + plan.timerCommand;
+    var rows = [[k + ' 550 Big Mac', 'lægger 550 kcal til (navnet kan udelades)'], [k + ' -200', 'trækker 200 fra'], [k + ' set 4250', 'sætter totalen til 4.250'], [k + ' undo', 'fjerner den sidste linje']];
+    if (plan.timerCommand) rows.push([t + ' start', 'starter / fortsætter timeren'], [t + ' pause', 'sætter den på pause'], [t + ' +10', '10 min mere tilbage (−5 for mindre)'], [t + ' 13:42:08', 'sætter tiden tilbage']);
+    $('cmds').innerHTML = '';
+    rows.forEach(function (r) { var li = document.createElement('li'); var c = document.createElement('code'); c.textContent = r[0]; li.appendChild(c); li.appendChild(document.createTextNode(r[1])); $('cmds').appendChild(li); });
+
+    fill('title', plan.title, force);
+    fill('goal', plan.goal, force);
+    fill('hours', Math.round(plan.durationMs / HOUR * 100) / 100, force);
+    document.querySelectorAll('#toggles button').forEach(function (b) { b.setAttribute('aria-pressed', String(Boolean(plan[b.dataset.key]))); });
+    document.querySelectorAll('#swatches button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.accent === plan.accent)); });
+    var scale = Math.round(plan.scale * 100);
+    if (document.activeElement !== $('scale')) $('scale').value = scale;
+    $('scale-label').textContent = scale + ' %';
+  }
+
+  function addKcal(kcal) {
+    var food = $('add-food').value.trim();
+    act('/add', 'POST', { kcal: kcal, food: food }, '+' + fmt(kcal) + ' kcal' + (food ? ' · ' + food : '')).then(function () { $('add-food').value = ''; $('add-kcal').value = ''; });
+  }
+
+  QUICK.forEach(function (n) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = '+' + fmt(n);
+    b.addEventListener('click', function () { addKcal(n); });
+    $('quick').appendChild(b);
+  });
+  $('add').addEventListener('click', function () {
+    var n = Number($('add-kcal').value);
+    if (!n) { $('add-kcal').focus(); say('Skriv et antal kcal.', true); return; }
+    addKcal(n);
+  });
+  [$('add-kcal'), $('add-food')].forEach(function (input) { input.addEventListener('keydown', function (e) { if (e.key === 'Enter') $('add').click(); }); });
+
+  $('t-start').addEventListener('click', function () { act('/timer', 'POST', { action: 'start' }, 'Timeren kører.'); });
+  $('t-pause').addEventListener('click', function () { act('/timer', 'POST', { action: 'pause' }, 'Pause.'); });
+  $('t-save').addEventListener('click', function () {
+    var v = $('t-set').value.trim();
+    if (!v) { $('t-set').focus(); return; }
+    act('/timer', 'POST', { action: 'set', time: v }, 'Tiden er rettet.').then(function () { $('t-set').value = ''; });
+  });
+  $('t-set').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('t-save').click(); });
+  NUDGE.forEach(function (n) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = n[0];
+    b.addEventListener('click', function () { act('/timer', 'POST', { action: 'adjust', deltaMs: n[1] }); });
+    $('nudge').appendChild(b);
+  });
+
+  $('undo').addEventListener('click', function () {
+    var last = state.entries[state.entries.length - 1];
+    if (last) act('/undo', 'POST', {}, 'Fortrudt: ' + (last.food || last.kcal + ' kcal'));
+  });
+  $('save-total').addEventListener('click', function () {
+    var v = $('set-total').value;
+    if (v === '') { $('set-total').focus(); return; }
+    act('/set-total', 'POST', { total: Number(v) }, 'Totalen er rettet.').then(function () { $('set-total').value = ''; });
+  });
+
+  $('save-plan').addEventListener('click', function () {
+    var patch = { title: $('title').value };
+    var goal = Number($('goal').value), hours = Number($('hours').value);
+    if (goal > 0) patch.goal = goal;
+    if (hours > 0) patch.durationMs = Math.round(hours * HOUR);
+    act('/plan', 'PATCH', patch, 'Gemt.');
+  });
+  $('save-chat').addEventListener('click', function () {
+    act('/plan', 'PATCH', { chatChannel: $('chat-channel').value, kcalCommand: $('kcal-cmd').value, timerCommand: $('timer-cmd').value }, 'Chat-indstillingerne er gemt.');
+  });
+  [$('chat-channel'), $('kcal-cmd'), $('timer-cmd')].forEach(function (input) { input.addEventListener('keydown', function (e) { if (e.key === 'Enter') $('save-chat').click(); }); });
+  TOGGLES.forEach(function (t) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = t[1]; b.dataset.key = t[0];
+    b.addEventListener('click', function () { var p = {}; p[t[0]] = !state.plan[t[0]]; act('/plan', 'PATCH', p); });
+    $('toggles').appendChild(b);
+  });
+  Object.keys(ACCENTS).forEach(function (key) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'swatch'; b.title = key; b.dataset.accent = key;
+    b.style.background = ACCENTS[key]; b.style.setProperty('--c', ACCENTS[key]);
+    b.addEventListener('click', function () { act('/plan', 'PATCH', { accent: key }); });
+    $('swatches').appendChild(b);
+  });
+  $('scale').addEventListener('input', function () { $('scale-label').textContent = $('scale').value + ' %'; });
+  $('scale').addEventListener('change', function () { act('/plan', 'PATCH', { scale: Number($('scale').value) / 100 }); });
+
+  $('reset-all').addEventListener('click', function () {
+    if (confirm('Nulstil kcal-tælleren til 0 og timeren til fuld tid? Listen over mad bliver slettet.')) act('/reset-all', 'POST', {}, 'Nulstillet.');
+  });
+
+  $('token').value = getToken();
+  $('save-token').addEventListener('click', function () {
+    setToken($('token').value.trim());
+    call('/login', 'POST', {}).then(function () { say('Koden virker og er gemt på denne enhed.'); $('auth').hidden = true; }).catch(function () {});
+  });
+  $('token').addEventListener('keydown', function (event) { if (event.key === 'Enter') $('save-token').click(); });
+
+  setInterval(tick, 500);
+  fetch(API + '/state').then(function (r) { return r.json(); }).then(function (data) { render(data); }).catch(function () { say('Kunne ikke hente indstillingerne.', true); });
+  var events = new EventSource(API + '/events');
+  events.onmessage = function (event) { try { render(JSON.parse(event.data)); } catch (e) {} };
+})();
+</script>
+</body>
+</html>

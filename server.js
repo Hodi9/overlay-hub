@@ -32,6 +32,7 @@ import { createGta6CountersApp } from "./apps/gta6counters/app.js";
 import { createTurneringApp } from "./apps/turnering/app.js";
 import { createGtaIrlApp } from "./apps/gtairl/app.js";
 import { createMoonTvApp } from "./apps/moontv/app.js";
+import { createKcalApp } from "./apps/kcal/app.js";
 import { createCasinoApp } from "./apps/casino/app.js";
 import { injectHomeCard } from "./apps/walk/homeCard.js";
 import { collapseLeadingSlashes } from "./collapseLeadingSlashes.js";
@@ -114,7 +115,7 @@ const COPY_LINK_SNIPPET = `<script>(function(){
 // Adds ?profile=<channel> to a channel page's own requests and sends its key along (public/_hub/channel.js).
 const CHANNEL_SHIM_TAG = '<script src="/_hub/channel.js"></script>';
 
-const OVERLAY_PREFIXES = ["/brovsbro", "/brosvsbros", "/minecraft", "/gear", "/gear-bf", "/gauntlet", "/tlou2", "/gta5", "/gta6", "/cyberpunk", "/mafia1", "/mafia2", "/mafia3", "/perfektmatch", "/pokemon", "/rdr2-deaths", "/rdr2", "/subathon", "/london", "/gaester", "/turnering", "/livetimer", "/gta6-counters", "/gta-irl", "/moontv", "/casino"];
+const OVERLAY_PREFIXES = ["/brovsbro", "/brosvsbros", "/minecraft", "/gear", "/gear-bf", "/gauntlet", "/tlou2", "/gta5", "/gta6", "/cyberpunk", "/mafia1", "/mafia2", "/mafia3", "/perfektmatch", "/pokemon", "/rdr2-deaths", "/rdr2", "/subathon", "/london", "/gaester", "/turnering", "/livetimer", "/gta6-counters", "/gta-irl", "/moontv", "/kcal", "/casino"];
 
 app.use((req, res, next) => {
   if (req.method !== "GET") return next();
@@ -206,6 +207,13 @@ app.use("/moontv", createTenantDispatcher({
   registry: channels, pool,
   legacy: createMoonTvApp({ pool }),
   factory: (context) => createMoonTvApp(context)
+}));
+// Kcal challenge: a kcal counter towards a goal and a countdown timer (made for a 10.000 kcal / 24 h stream). One per channel.
+app.use("/kcal", createTenantDispatcher({
+  registry: channels, pool,
+  legacy: createKcalApp({ pool }),
+  factory: (context) => createKcalApp(context),
+  idleMs: Infinity // never swept: a channel with chat set keeps listening, and a second copy would count every command twice
 }));
 // Casino standings: how much each player is up, even or down. One list per channel.
 app.use("/casino", createTenantDispatcher({
