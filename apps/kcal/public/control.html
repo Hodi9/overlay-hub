@@ -66,6 +66,9 @@
 
   .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
   .quick button { padding: 16px 6px; font-size: 13px; }
+  .quick button.minus, .nudge button.minus { color: var(--danger); }
+  .nudge { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .nudge button { padding: 16px 6px; font-size: 13px; }
   .add { display: grid; grid-template-columns: 120px 1fr auto; gap: 8px; }
   .add button { padding: 0 18px; }
   .timer-btns button { flex: 1 1 120px; padding: 16px 12px; font-size: 13px; }
@@ -94,6 +97,7 @@
     .pair, .now { grid-template-columns: 1fr; }
     .now > div + div { border-left: 0; border-top: 1px solid var(--line); }
     .quick { grid-template-columns: repeat(3, 1fr); }
+    .nudge { grid-template-columns: repeat(3, 1fr); }
     .add { grid-template-columns: 1fr 1fr; }
     .add button { grid-column: span 2; padding: 14px; }
   }
@@ -135,12 +139,13 @@
     <p class="label">Spist</p>
     <div class="box stack">
       <div class="quick" id="quick"></div>
+      <div class="quick" id="quick-minus"></div>
       <div class="add">
         <input type="number" id="add-kcal" placeholder="kcal" inputmode="numeric">
         <input type="text" id="add-food" placeholder="Hvad, fx Big Mac (kan stå tomt)" maxlength="60">
         <button type="button" class="primary" id="add">Tilføj</button>
       </div>
-      <p class="hint">Hurtigknapperne bruger navnet i feltet, hvis der står et. Enter i felterne tilføjer.</p>
+      <p class="hint">Plus lægger til, minus trækker fra (skriv et minus foran tallet i feltet for at trække fra). Hurtigknapperne bruger navnet i feltet, hvis der står et. Enter i felterne tilføjer.</p>
     </div>
   </section>
 
@@ -151,12 +156,12 @@
         <button type="button" class="primary" id="t-start">Start</button>
         <button type="button" id="t-pause">Pause</button>
       </div>
+      <div class="nudge" id="nudge"></div>
       <div class="line">
         <input type="text" id="t-set" placeholder="Ret tid tilbage, fx 13:42:08">
         <button type="button" id="t-save">Sæt</button>
       </div>
-      <div class="line" id="nudge"></div>
-      <p class="hint">Timeren tæller videre på serveren, også hvis OBS eller panelet lukkes.</p>
+      <p class="hint">Plus og minus ændrer den tid, der er tilbage. Timeren tæller videre på serveren, også hvis OBS eller panelet lukkes.</p>
     </div>
   </section>
 
@@ -225,7 +230,7 @@
   var HOUR = 3600000;
   var QUICK = [100, 250, 500, 750, 1000];
   var ACCENTS = { lime: '#c9f36b', mint: '#72c99b', blue: '#5cc8ff', violet: '#a78bfa', yellow: '#ffd23f', pink: '#ff6b9a', white: '#ededed', orange: '#ff4c02' };
-  var NUDGE = [['−10 min', -600000], ['−1 min', -60000], ['+1 min', 60000], ['+10 min', 600000], ['+1 t', HOUR]];
+  var NUDGE = [['−1 t', -HOUR], ['−10 min', -600000], ['−1 min', -60000], ['+1 min', 60000], ['+10 min', 600000], ['+1 t', HOUR]];
   var TOGGLES = [['showBar', 'Bjælke'], ['showLast', 'Seneste mad']];
   var state = null, offset = 0, rejected = false;
   var $ = function (id) { return document.getElementById(id); };
@@ -334,7 +339,7 @@
 
   function addKcal(kcal) {
     var food = $('add-food').value.trim();
-    act('/add', 'POST', { kcal: kcal, food: food }, '+' + fmt(kcal) + ' kcal' + (food ? ' · ' + food : '')).then(function () { $('add-food').value = ''; $('add-kcal').value = ''; });
+    act('/add', 'POST', { kcal: kcal, food: food }, (kcal > 0 ? '+' : '−') + fmt(Math.abs(kcal)) + ' kcal' + (food ? ' · ' + food : '')).then(function () { $('add-food').value = ''; $('add-kcal').value = ''; });
   }
 
   QUICK.forEach(function (n) {
@@ -342,6 +347,10 @@
     b.type = 'button'; b.textContent = '+' + fmt(n);
     b.addEventListener('click', function () { addKcal(n); });
     $('quick').appendChild(b);
+    var m = document.createElement('button');
+    m.type = 'button'; m.className = 'minus'; m.textContent = '−' + fmt(n);
+    m.addEventListener('click', function () { addKcal(-n); });
+    $('quick-minus').appendChild(m);
   });
   $('add').addEventListener('click', function () {
     var n = Number($('add-kcal').value);
@@ -361,6 +370,7 @@
   NUDGE.forEach(function (n) {
     var b = document.createElement('button');
     b.type = 'button'; b.textContent = n[0];
+    if (n[1] < 0) b.className = 'minus';
     b.addEventListener('click', function () { act('/timer', 'POST', { action: 'adjust', deltaMs: n[1] }); });
     $('nudge').appendChild(b);
   });
