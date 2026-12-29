@@ -33,9 +33,17 @@ h2{font-size:22px;line-height:1.2}
 #faner button{padding-inline:20px}
 main{padding-bottom:40px}
 body:not([data-fane=ideer]) #katalog,body:not([data-fane=koereplaner]) #planer,body:not([data-fane=kalender]) #kalender{display:none}
-#planer{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:clamp(28px,5vw,80px);align-items:start}
-#koereplan>*{max-width:760px}
-#tilbage{display:none}
+#planer{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px clamp(28px,4vw,64px);align-items:start}
+#vaerk,#planliste{grid-column:1/-1}#vaerk{justify-content:space-between}
+#idebank{position:sticky;top:78px;max-height:calc(100vh - 90px);display:flex;flex-direction:column}
+#b_alle{overflow-y:auto;padding:2px 8px 8px 2px}#b_soeg{margin:10px 0;flex:none}
+#b_alle .kort{margin-bottom:6px}#b_alle .kort button{font-size:15px;padding:9px 10px}#b_alle .kort .plus{flex:none;width:44px;padding:0;font-size:22px;font-weight:400;text-align:center;cursor:pointer}
+#spoeg .plus{display:none}
+.seg.foer{box-shadow:0 -4px 0 var(--ink)}.seg.efter{box-shadow:0 4px 0 var(--ink)}
+#planliste{border-top:1px solid var(--line);padding-top:24px}
+.gitter{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+#koereplan>*{max-width:860px}
+.kunmobil{display:none!important}
 #uge{margin-bottom:22px}#uge h2{margin-bottom:10px}
 #uge div{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
 #kalender .hoved,#katalog .hoved{justify-content:space-between;margin-bottom:12px}
@@ -121,10 +129,9 @@ dialog .raekke{margin-top:18px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 18px;display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100vw - 24px);z-index:5}
 #toast button{background:none;border-color:currentColor}
 #planliste .raekke{justify-content:space-between}
-#l_soeg{margin:12px 0 8px}
-#l_alle h3{font-size:14px;font-weight:600;color:var(--soft);margin:12px 0 4px}#l_alle h3:first-child{margin-top:2px}#l_alle h3::first-letter{text-transform:uppercase}
+#l_soeg{width:min(340px,100%)}
+#l_alle h3{font-size:14px;font-weight:600;color:var(--soft);margin:16px 0 6px}#l_alle h3::first-letter{text-transform:uppercase}
 .pk{display:block;width:100%;text-align:left;padding:8px 12px;font-size:15px;line-height:1.3;background:var(--fill);border-left:5px solid var(--nk,var(--line));overflow-wrap:anywhere}
-#l_alle .pk{margin-bottom:6px}
 .pk:hover{background:var(--sel)}
 .pk span{display:block;font-size:14px;font-weight:500;color:var(--soft)}
 .pk[aria-current=true]{background:var(--sel);box-shadow:0 0 0 1px var(--ink)}
@@ -132,8 +139,10 @@ dialog .raekke{margin-top:18px}
 #faner{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:6px}
 #faner button{padding-inline:2px}
 #planer,.krop{display:block}
-body[data-plan] #planliste,body:not([data-plan]) #koereplan{display:none}
-#tilbage{display:inline-block;margin-bottom:6px}
+body[data-plan] #planliste,body:not([data-plan]) :is(#koereplan,#idebank,#tilbage){display:none}
+.kunmobil{display:inline-block!important}.kunstor{display:none}
+#planer>*+*{margin-top:18px}#planliste{border:0;padding:0}
+#idebank{position:static;max-height:none;border-top:1px solid var(--line);padding-top:20px;scroll-margin-top:70px}#b_alle{overflow:visible;padding:0}#b_alle .kgreb{display:none}
 .side{margin-top:20px}
 #ugedage{display:none}#dage{grid-template-columns:minmax(0,1fr)}
 .dag{min-height:52px;display:grid;grid-template-columns:86px minmax(0,1fr);gap:0 8px;align-items:center}.dag .tal{margin:0;grid-row:1/span 9}.dag .tal i{display:inline}.dag .kort{grid-column:2;margin:2px 0}
@@ -148,17 +157,19 @@ body[data-plan] #planliste,body:not([data-plan]) #koereplan{display:none}
 <div id="faner" role="group" aria-label="Vis"><button class="valg" data-f="kalender">Kalender</button><button class="valg" data-f="koereplaner">Køreplaner</button><button class="valg" data-f="ideer">Idéer</button></div>
 <main id="main">
 <section id="katalog" aria-labelledby="h-i"><div class="raekke hoved"><div><h2 id="h-i">Idéer</h2><p id="tael" role="status">Henter idéerne…</p></div><button id="ny" class="vaert" hidden>Skriv en idé</button></div><div id="filtre" role="group" aria-label="Vis idéer"></div><div id="liste"></div></section>
-<div id="planer"><section id="koereplan" aria-labelledby="l_titel"><button id="tilbage" class="let">← Alle køreplaner</button>
+<div id="planer"><div id="vaerk" class="raekke"><button id="tilbage" class="let"><span class="kunstor">Alle køreplaner ↓</span><span class="kunmobil">← Alle køreplaner</span></button><button id="nyplan">Ny køreplan</button></div>
+<section id="koereplan" aria-labelledby="l_titel">
 <p id="ingenplan" class="soft" hidden>Der er ingen køreplaner endnu. Tryk Ny køreplan, eller lav en ud fra en idé.</p>
 <div id="planen"><div id="planhoved"><h2 id="l_titel"></h2><button id="redig"></button></div><p id="l_meta" class="laes"></p><div id="l_note" class="laes"></div>
 <div class="kunret"><label for="p_titel">Navn på streamen</label><input id="p_titel" maxlength="120" placeholder="Fx lørdagsstream">
 <div class="planhoved"><div><label for="p_dato">Dag</label><input id="p_dato" type="date"></div><div><label for="p_start">Starter kl.</label><input id="p_start" type="time"></div></div>
 <label for="p_note">Kort om streamen</label><textarea id="p_note" rows="3" maxlength="4000" placeholder="Fx stemningen og bud på en titel"></textarea>
 <div id="p_niveau"></div></div>
-<p id="tomplan" hidden>Køreplanen er tom. Tryk Ret for at lave det første segment, eller læg en idé i den fra fanen Idéer.</p>
-<ol id="segmenter"></ol><button id="nyseg" class="kunret">Nyt segment</button><p id="ialt"></p>
+<p id="tomplan" hidden>Køreplanen er tom. Træk en idé herind, eller tryk på plusset ved den. Du kan også trykke Ret og lave et segment selv.</p>
+<ol id="segmenter"></ol><button id="tilide" class="kunmobil">Tilføj en idé</button> <button id="nyseg" class="kunret">Nyt segment</button><p id="ialt"></p>
 <div class="raekke" id="planknapper"><button id="visplan" class="vaert" hidden></button><button class="let kunret" id="sletplan">Slet køreplanen</button></div></div></section>
-<section id="planliste" aria-labelledby="h-l"><div class="raekke"><h2 id="h-l">Køreplaner</h2><button id="nyplan">Ny køreplan</button></div><input id="l_soeg" type="search" placeholder="Søg" aria-label="Søg i køreplaner"><div id="l_alle"></div></section></div>
+<section id="idebank" aria-labelledby="h-b"><h2 id="h-b">Idéer</h2><p class="soft"><span class="kunstor">Træk en idé ind i køreplanen, eller tryk +.</span><span class="kunmobil">Tryk + for at lægge en idé nederst i køreplanen.</span></p><input id="b_soeg" type="search" placeholder="Søg" aria-label="Søg i idéer"><div id="b_alle"></div></section>
+<section id="planliste" aria-labelledby="h-l"><div class="raekke"><h2 id="h-l">Køreplaner</h2><input id="l_soeg" type="search" placeholder="Søg" aria-label="Søg i køreplaner"></div><div id="l_alle"></div></section></div>
 <section id="kalender" aria-labelledby="h-k"><div id="uge" hidden></div><div class="raekke hoved"><h2 id="h-k">Kalender</h2><div class="raekke"><button id="visalle" hidden></button><button id="forrige" aria-label="Forrige måned">←</button><span id="maaned" role="status"></span><button id="naeste" aria-label="Næste måned">→</button><button id="idag">I dag</button></div></div>
 <p class="soft">Træk en køreplan hen på en dag. Tryk på den for at åbne den.</p>
 <div id="udendato" data-dato=""></div><div id="ugedage" aria-hidden="true"><span>Man</span><span>Tir</span><span>Ons</span><span>Tor</span><span>Fre</span><span>Lør</span><span>Søn</span></div><div id="dage"></div></section>
@@ -262,10 +273,9 @@ function krop(i){
   const s=el('p',kladder.has(i.id)?'Gemmer…':mit(i.id)?'Gemt':'','status');s.dataset.status=i.id;s.setAttribute('role','status');d.append(g,t,s);z.append(d);
   if(vaert()){const A=data.svar[i.id];if(svaret(A,'svar','kommentar')){const x=el('section',null,'dom');x.append(el('h4','Aggos svar'));if(A.svar)x.append(el('p',SVAR[A.svar],A.svar));if(A.kommentar)x.append(el('p',A.kommentar));z.append(x)}}
   const kn=el('div',null,'raekke');
-  const s_=()=>({titel:(i.gaest||i).titel,minutter:60,ide:i.id});
-  const p=knap('Lav til køreplan',()=>proev(()=>nyPlan({titel:s_().titel,niveau:i.niveau,segmenter:[s_()]})),'','p-'+i.id);p.disabled=!kan;kn.append(p);
+  const p=knap('Lav til køreplan',()=>proev(()=>nyPlan({titel:ideSeg(i).titel,niveau:i.niveau,segmenter:[ideSeg(i)]})),'','p-'+i.id);p.disabled=!kan;kn.append(p);
   const P=planer();if(P.length){const l=el('select');l.setAttribute('aria-label','Læg idéen i en køreplan, der findes');l.dataset.k='pl-'+i.id;l.disabled=!kan;l.append(new Option('Læg i en køreplan…',''),...P.map(x=>new Option((x.dato?kortDato(x.dato)+': ':'')+navn(x),x.id)));
-    l.onchange=()=>{const id=l.value;l.blur();if(id)proev(async()=>{await kald('POST',`planer/${id}/segmenter`,s_());toast(`Idéen ligger nederst i ${navn(data.planer[id])}`)})};kn.append(l)}
+    l.onchange=()=>{const id=l.value;l.blur();if(id)laegIde(i,id)};kn.append(l)}
   if(vaert()){
     kn.append(knap(i.vis?'Skjul for Aggo':'Vis til Aggo',()=>proev(()=>kald('PATCH','ideer/'+i.id,{vis:!i.vis})),'','s-'+i.id));
     const m=el('div',null,'raekke');
@@ -318,8 +328,30 @@ function tegnPlan(){
   $('l_meta').replaceChildren(...niv(p.niveau),el('span',om[0].toUpperCase()+om.slice(1)),...(vaert()&&!p.vis?[el('span','Skjult for Aggo')]:[]));
   $('tomplan').hidden=S.length>0;$('ialt').textContent=S.length?`I alt ${varighed(sum)}${slut===null?'':`, slutter kl. ${kl(slut)}`}`:'';
 }
+// Idéerne ved siden af køreplanen. De kan trækkes ind på en plads eller lægges nederst med plusset. Det, der er droppet eller afvist, står sidst.
+const ideSeg=i=>{const g=i.gaest||i;return{titel:g.titel,minutter:60,note:(g.hvad&&!ens(g.hvad,g.titel)?g.hvad:g.hvordan||'').slice(0,4000),ide:i.id}};
+const laegIde=(i,id,plads)=>proev(async()=>{const n=plads??data.planer[id].segmenter.length;await kald('POST',`planer/${id}/segmenter`,{...ideSeg(i),plads:n});
+  const S=data.planer[id].segmenter,s=S[n]?.ide===i.id?S[n]:S.findLast(x=>x.ide===i.id);toast(`"${(i.gaest||i).titel}" ligger nu i ${navn(data.planer[id])}`,()=>s&&proev(()=>kald('DELETE',`planer/${id}/segmenter/${s.id}`)))});
+function tegnBank(){
+  const p=plan(),ord=$('b_soeg').value.toLowerCase().split(/\s+/).filter(Boolean),nej=i=>data.holdninger?.[i.id]?.dom==='drop'||data.svar[i.id]?.svar==='afvist',a=p?alle():[];$('idebank').hidden=!p;
+  const v=a.filter(i=>{const t=[i.titel,i.hvad,NIV[i.niveau]].join(' ').toLowerCase();return ord.every(o=>t.includes(o))});
+  $('b_alle').replaceChildren(...[...v.filter(i=>!nej(i)),...v.filter(nej)].map(i=>{
+    const k=el('div',null,'kort '+(i.niveau||'')),b=knap(i.titel,()=>{aaben=i.id;filter='alle';gaa('ideer');document.querySelector('.ide.aaben')?.scrollIntoView({block:'center'})},'','b-'+i.id),g=el('span','⠿','kgreb'),q=knap('+',()=>laegIde(i,p.id),'plus','bp-'+i.id);
+    const u=[NIV[i.niveau],data.holdninger?.[i.id]?.dom==='drop'&&'droppet',data.svar[i.id]?.svar==='afvist'&&'afvist af Aggo',p.segmenter.some(s=>s.ide===i.id)&&'ligger i køreplanen'].filter(Boolean).join(', ');if(u)b.append(el('span',u));
+    b.title='Åbn idéen';q.setAttribute('aria-label',`Læg ${i.titel} nederst i køreplanen`);q.disabled=somGaest;g.setAttribute('aria-hidden','true');k.append(g,b,q);k.style.alignItems='center';
+    k.onpointerdown=e=>{if(!somGaest&&!e.button&&!q.contains(e.target)&&(e.pointerType==='mouse'||e.target===g))traekIde(e,k,i,p.id)};k.ondragstart=e=>e.preventDefault();return k}));
+  if(!v.length)$('b_alle').append(el('p',a.length?'Ingen idéer passer til søgningen.':'Der er ingen idéer endnu.','soft'));
+}
+$('b_soeg').oninput=()=>tegnBank();$('tilide').onclick=()=>$('idebank').scrollIntoView();
+// En streg viser, hvor idéen lander. Slippes den uden for køreplanen, sker der ikke noget.
+function traekIde(e,k,i,pid){
+  let plads=null;const ryd=()=>{plads=null;$('tomplan').classList.remove('over');for(const x of $('segmenter').children)x.classList.remove('foer','efter')};
+  loeftKort(e,k,(x,y)=>{ryd();const r=$('planen').getBoundingClientRect(),S=[...$('segmenter').children];if(x<r.left-20||x>r.right+20||y<r.top||y>r.bottom+80)return;
+    plads=S.findIndex(s=>{const q=s.getBoundingClientRect();return y<q.top+q.height/2});if(plads<0){plads=S.length;S.at(-1)?.classList.add('efter')}else S[plads].classList.add('foer');if(!S.length)$('tomplan').classList.add('over')},
+    ok=>{const n=plads;ryd();if(ok&&n!==null&&data.planer[pid])laegIde(i,pid,n)},x=>x<$('planen').getBoundingClientRect().right+20);
+}
 function planknap(p){
-  const b=knap(navn(p),()=>visPlan(p.id),'pk '+(p.niveau||''),'l-'+p.id),u=[p.dato&&kortDato(p.dato),p.start&&'kl. '+p.start.replace(':','.'),NIV[p.niveau]].filter(Boolean).join(', ');if(u)b.append(el('span',u));if(vaert()&&!p.vis)b.append(el('span','Skjult for Aggo'));return b;
+  const b=knap(navn(p),()=>visPlan(p.id),'pk '+(p.niveau||''),'l-'+p.id),u=[p.dato&&kortDato(p.dato),p.start&&'kl. '+p.start.replace(':','.'),NIV[p.niveau],vaert()&&!p.vis&&'skjult for Aggo'].filter(Boolean).join(', ');if(u)b.append(el('span',u));return b;
 }
 // Listen over alle køreplaner: de kommende først, så dem uden dag og til sidst de tidligere. Søger i navne, dage og segmenter.
 function tegnListe(){
@@ -328,7 +360,7 @@ function tegnListe(){
   const v=a.filter(p=>{const t=tekst(p);return ord.every(o=>t.includes(o))});
   for(const p of[...v.filter(p=>p.dato>=i),...v.filter(p=>!p.dato),...v.filter(p=>p.dato&&p.dato<i).reverse()]){const g=!p.dato?'Uden dag':p.dato<i?'Tidligere':dag(p.dato).toLocaleDateString('da-DK',{month:'long',year:'numeric'});if(!G.has(g))G.set(g,[]);
     const b=planknap(p);b.setAttribute('aria-current',p.id===valgt);G.get(g).push(b)}
-  $('l_alle').replaceChildren(...[...G].flatMap(([g,b])=>[el('h3',g),...b]));if(!v.length)$('l_alle').append(el('p',a.length?'Ingen køreplaner passer til søgningen.':'Der er ingen køreplaner endnu.','soft'));
+  $('l_alle').replaceChildren(...[...G].flatMap(([g,b])=>{const d=el('div',null,'gitter');d.append(...b);return[el('h3',g),d]}));if(!v.length)$('l_alle').append(el('p',a.length?'Ingen køreplaner passer til søgningen.':'Der er ingen køreplaner endnu.','soft'));
 }
 $('l_soeg').oninput=()=>tegnListe();
 function ryk(fra,til){
@@ -349,7 +381,7 @@ function start(e,r){
   addEventListener('pointermove',flyt);addEventListener('pointerup',slip);addEventListener('pointercancel',slip);
 }
 for(const f of['titel','start','dato','note'])$('p_'+f).onchange=()=>{const e=$('p_'+f);proev(()=>kald('PATCH','planer/'+e.dataset.plan,{[f]:e.value}))};
-$('redig').onclick=()=>{redig=!redig;tegn()};$('tilbage').onclick=()=>gaa('koereplaner');
+$('redig').onclick=()=>{redig=!redig;tegn()};$('tilbage').onclick=()=>innerWidth>820?$('planliste').scrollIntoView({behavior:'smooth',block:'center'}):gaa('koereplaner');
 $('nyplan').onclick=()=>proev(async()=>{await nyPlan({titel:''});while(ned)await new Promise(r=>setTimeout(r,20));tegn();$('p_titel').focus()});
 $('visplan').onclick=()=>proev(()=>kald('PATCH','planer/'+valgt,{vis:!data.planer[valgt].vis}));
 $('visalle').onclick=()=>proev(async()=>{await kald('POST','planer-vis');toast('Aggo kan nu se alle køreplaner')});
@@ -376,19 +408,22 @@ function tegnKalender(){
   const s=a.filter(p=>vaert()&&!p.vis).length;$('visalle').hidden=!s;$('visalle').textContent=`Vis ${s} ${s===1?'skjult køreplan':'skjulte køreplaner'} til Aggo`;
 }
 // Et kort følger fingeren som en kopi. Tæt på skærmens kant ruller siden selv, så man kan nå hele måneden på mobil.
-function loeft(e,k,p){
-  if(traek)return;const x0=e.clientX,y0=e.clientY,R=k.getBoundingClientRect();let x=x0,y=y0,kopi=null,over=null,ur=0;
-  const maal=()=>{const u=document.elementFromPoint(x,y),m=u?.closest('[data-dato]')||(u?.id==='dage'?over:null);if(m!==over){over?.classList.remove('over');over=m;over?.classList.add('over')}};
-  const rul=()=>{if(!kopi)return;const d=y<70?-9:y>innerHeight-70?9:0;if(d){scrollBy(0,d);maal()}ur=requestAnimationFrame(rul)};
+function loeftKort(e,k,over,slut,maaRulle=()=>true){
+  if(traek)return;const x0=e.clientX,y0=e.clientY,R=k.getBoundingClientRect();let x=x0,y=y0,kopi=null,ur=0;
+  const rul=()=>{if(!kopi)return;const d=y<70?-9:y>innerHeight-70?9:0;if(d&&maaRulle(x)){scrollBy(0,d);over(x,y)}ur=requestAnimationFrame(rul)};
   const flyt=v=>{if(v.pointerId!==e.pointerId)return;x=v.clientX;y=v.clientY;
     if(!kopi){if(Math.hypot(x-x0,y-y0)<6)return;traek={};kopi=k.cloneNode(true);kopi.id='spoeg';kopi.style.width=R.width+'px';document.body.append(kopi);k.classList.add('loeftet');ur=requestAnimationFrame(rul)}
-    kopi.style.left=R.left+x-x0+'px';kopi.style.top=R.top+y-y0+'px';maal()};
+    kopi.style.left=R.left+x-x0+'px';kopi.style.top=R.top+y-y0+'px';over(x,y)};
   const slip=v=>{if(v.pointerId!==e.pointerId)return;for(const[t,f]of[['pointermove',flyt],['pointerup',slip],['pointercancel',slip]])removeEventListener(t,f);if(!kopi)return;
-    cancelAnimationFrame(ur);kopi.remove();kopi=null;k.classList.remove('loeftet');over?.classList.remove('over');traek=null;
+    cancelAnimationFrame(ur);kopi.remove();kopi=null;k.classList.remove('loeftet');traek=null;
     addEventListener('click',c=>{c.stopPropagation();c.preventDefault()},{capture:true,once:true,signal:AbortSignal.timeout(80)}); // slippet er ikke et tryk
-    const ny=v.type==='pointerup'&&over?over.dataset.dato:null;if(ny!==null&&ny!==p.dato&&data.planer[p.id]){data.planer[p.id].dato=ny;kald('PATCH','planer/'+p.id,{dato:ny}).then(()=>toast(ny?`${navn(p)} ligger nu ${kortDato(ny)}`:`${navn(p)} er taget af kalenderen`,()=>proev(()=>kald('PATCH','planer/'+p.id,{dato:p.dato})))).catch(f=>{toast(f.message);hent()})}
-    venter=true};
+    slut(v.type==='pointerup');venter=true};
   addEventListener('pointermove',flyt);addEventListener('pointerup',slip);addEventListener('pointercancel',slip);
+}
+function loeft(e,k,p){
+  let over=null;
+  loeftKort(e,k,(x,y)=>{const u=document.elementFromPoint(x,y),m=u?.closest('[data-dato]')||(u?.id==='dage'?over:null);if(m!==over){over?.classList.remove('over');over=m;over?.classList.add('over')}},ok=>{over?.classList.remove('over');
+    const ny=ok&&over?over.dataset.dato:null;if(ny!==null&&ny!==p.dato&&data.planer[p.id]){data.planer[p.id].dato=ny;kald('PATCH','planer/'+p.id,{dato:ny}).then(()=>toast(ny?`${navn(p)} ligger nu ${kortDato(ny)}`:`${navn(p)} er taget af kalenderen`,()=>proev(()=>kald('PATCH','planer/'+p.id,{dato:p.dato})))).catch(f=>{toast(f.message);hent()})}});
 }
 const skift=n=>{const d=n?new Date(mdr[0],mdr[1]+n,1):new Date();mdr=[d.getFullYear(),d.getMonth()];tegn()};
 $('forrige').onclick=()=>skift(-1);$('naeste').onclick=()=>skift(1);$('idag').onclick=()=>skift(0);
@@ -399,7 +434,7 @@ function tegn(){
   if(!data)return;if(skriver()||ned||traek){venter=true;return}venter=false;
   const k=document.activeElement?.dataset?.k;for(const e of document.querySelectorAll('.vaert'))e.hidden=!vaert();
   $('login').hidden=vaert()||somGaest;$('proeve').hidden=!somGaest;$('planen').inert=somGaest;$('nyplan').disabled=somGaest;
-  tegnIdeer();tegnPlan();tegnListe();tegnKalender();for(const b of $('faner').children)b.setAttribute('aria-pressed',b.dataset.f===document.body.dataset.fane);
+  tegnIdeer();tegnPlan();tegnBank();tegnListe();tegnKalender();for(const b of $('faner').children)b.setAttribute('aria-pressed',b.dataset.f===document.body.dataset.fane);
   if(k&&!document.querySelector('dialog[open]'))document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({preventScroll:true});
 }
 addEventListener('pointerdown',()=>ned=true,true);
