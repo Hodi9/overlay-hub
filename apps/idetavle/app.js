@@ -169,16 +169,20 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
   };
   const checkIdea = (state, req, segment) => ({ ...segment, ide: (req.isHost ? has(state.ideer, segment.ide) : guestCanSee(state, segment.ide)) ? segment.ide : "" });
 
+  // The host's move in the pipeline decides who can see the plan: a draft is hidden, unless the guest made it.
+  const visibleAs = (status, own, otherwise) => (status === undefined ? otherwise : status !== "ide" || !!own);
   router.post("/api/planer", small, change((state, req) => {
     if (Object.keys(state.planer).length >= MAX_PLANS) throw problem(400, "Der er ikke plads til flere køreplaner. Slet en gammel først.");
     const id = crypto.randomUUID();
-    const plan = cleanPlan({ ...req.body, vis: req.isHost && req.body?.vis === false ? false : true });
+    const { status, vis, gaest } = req.body || {}, own = !req.isHost || gaest === true;
+    const plan = cleanPlan({ ...req.body, gaest: own, status: status || (req.isHost ? undefined : req.body?.dato ? "planlagt" : "ide"), vis: !req.isHost || visibleAs(status, own, vis === true) }); // a new plan of the host starts as a hidden draft
     state.planer[id] = { ...plan, segmenter: cleanSegments(req.body?.segmenter).map((segment) => checkIdea(state, req, segment)), reaktioner: cleanReactions(req.body?.reaktioner) }; // reaktioner: used to undo a removal
     return { id };
   }));
   router.patch("/api/planer/:id", small, change((state, req) => {
-    const plan = findPlan(state, req);
-    state.planer[req.params.id] = cleanPlan(req.isHost ? req.body : { ...req.body, vis: undefined }, plan);
+    const plan = findPlan(state, req), { status, dato = plan.dato } = req.body || {};
+    if (status === "planlagt" && !dato) throw problem(400, "Vælg en dag først.");
+    state.planer[req.params.id] = cleanPlan({ ...req.body, gaest: undefined, vis: req.isHost ? visibleAs(status, plan.gaest, req.body?.vis) : undefined }, plan);
   }));
   router.delete("/api/planer/:id", change((state, req) => { findPlan(state, req); delete state.planer[req.params.id]; }));
   router.put("/api/planer/:id/orden", small, change((state, req) => { const plan = findPlan(state, req); plan.segmenter = reorder(plan.segmenter, req.body?.ids); }));
@@ -222,7 +226,7 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
     plan.reaktioner = { ...plan.reaktioner, [target]: cleanReaction({ svar: req.body?.svar, kommentar: req.body?.kommentar }, plan.reaktioner?.[target]) };
   }));
   // Shows everything that waits in the inbox in one go.
-  router.post("/api/planer-vis", hostOnly, change((state) => { for (const plan of Object.values(state.planer)) plan.vis = true; }));
+  router.post("/api/planer-vis", hostOnly, change((state) => { for (const [id, plan] of Object.entries(state.planer)) state.planer[id] = cleanPlan({ vis: true }, plan); }));
 
   router.use("/api", (_req, _res, next) => next(problem(404, "Findes ikke.")));
   router.get("/", (_req, res) => res.sendFile(PAGE, { cacheControl: false }));
