@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { createIdeaBoardApp } from "../apps/idetavle/app.js";
-import { emptyState, importInto, reorder, viewFor } from "../apps/idetavle/state.js";
+import { emptyState, importInto, reorder, upgrade, viewFor } from "../apps/idetavle/state.js";
 
 const BOARD = {
   ideer: {
@@ -10,7 +10,8 @@ const BOARD = {
     skjult: { titel: "HEMMELIG idé", hvad: "x" }
   },
   holdninger: { vist: { dom: "drop", note: "HEMMELIG note" }, skjult: { dom: "koer", note: "" } },
-  regler: "HEMMELIG regel"
+  regler: "HEMMELIG regel",
+  planer: { kladde: { titel: "HEMMELIG plan", segmenter: [{ titel: "x" }] } }
 };
 
 async function withApp(options, fn) {
@@ -33,8 +34,8 @@ test("the guest never gets private fields, in any answer", async () => {
     const seen = [
       await call("GET", "state"),
       await call("PUT", "svar/vist", { svar: "godkendt", kommentar: "Ja!" }),
-      await call("POST", "plan/segmenter", { titel: "Intro", minutter: 15, ide: "skjult" }),
-      await call("PATCH", "plan", { titel: "Lørdag", start: "12:00" }),
+      await call("POST", "planer", { titel: "Lørdag", start: "12:00", segmenter: [{ titel: "Intro", minutter: 15, ide: "skjult" }] }),
+      await call("GET", "state"),
       await call("PUT", "svar/skjult", { svar: "godkendt" })
     ];
     for (const answer of seen) assert.doesNotMatch(answer.text, /HEMMELIG|holdninger|regler|moenster|kilde|skjult/);
@@ -65,27 +66,50 @@ test("only the host can change ideas and verdicts, and only the guest can answer
   await withApp({ password: "" }, async (call) => assert.equal((await call("GET", "state", undefined, "x")).status, 503));
 });
 
-test("the run of show can be built, reordered and undone by both", async () => {
+test("both can make a plan, order its segments, put it on a day and undo", async () => {
   await withApp({ password: KEY }, async (call) => {
-    const ids = [];
-    for (const titel of ["A", "B", "C"]) ids.push((await call("POST", "plan/segmenter", { titel, minutter: 30 }, titel === "B" ? KEY : undefined)).json.resultat.id);
-    const titles = (answer) => answer.json.plan.segmenter.map((segment) => segment.titel).join("");
-    assert.equal(titles(await call("PUT", "plan/orden", { ids: [ids[2], ids[0], ids[1]] })), "CAB");
-    const edited = await call("PATCH", `plan/segmenter/${ids[0]}`, { titel: "D", minutter: 5000 });
+    const id = (await call("POST", "planer", { titel: "Lørdag" })).json.resultat.id;
+    let state;
+    for (const titel of ["A", "B", "C"]) state = (await call("POST", `planer/${id}/segmenter`, { titel, minutter: 30 }, titel === "B" ? KEY : undefined)).json;
+    const ids = state.planer[id].segmenter.map((segment) => segment.id);
+    const titles = (answer) => answer.json.planer[id].segmenter.map((segment) => segment.titel).join("");
+    assert.equal(titles(await call("PUT", `planer/${id}/orden`, { ids: [ids[2], ids[0], ids[1]] })), "CAB");
+    const edited = await call("PATCH", `planer/${id}/segmenter/${ids[0]}`, { titel: "D", minutter: 5000, under: true });
     assert.equal(titles(edited), "CDB");
-    assert.equal(edited.json.plan.segmenter[1].minutter, 1440);
-    assert.equal(titles(await call("DELETE", `plan/segmenter/${ids[0]}`)), "CB");
-    assert.equal(titles(await call("POST", "plan/segmenter", { titel: "D", plads: 1 })), "CDB");
-    assert.equal((await call("PATCH", `plan/segmenter/${ids[0]}`, { titel: "x" })).status, 404);
-    assert.equal((await call("PATCH", "plan", { start: "25:00" })).json.plan.start, "");
+    assert.deepEqual([edited.json.planer[id].segmenter[1].minutter, edited.json.planer[id].segmenter[1].under], [1440, true]);
+    assert.equal(titles(await call("DELETE", `planer/${id}/segmenter/${ids[0]}`)), "CB");
+    assert.equal(titles(await call("POST", `planer/${id}/segmenter`, { titel: "D", plads: 1 })), "CDB");
+    assert.equal((await call("PATCH", `planer/${id}/segmenter/${ids[0]}`, { titel: "x" })).status, 404);
+    const date = async (dato, key) => (await call("PATCH", `planer/${id}`, { dato }, key)).json.planer[id].dato;
+    assert.deepEqual([await date("2027-01-09"), await date("2027-02-31"), await date("i morgen"), await date("", KEY)], ["2027-01-09", "2027-01-09", "2027-01-09", ""]);
+    assert.equal((await call("PATCH", `planer/${id}`, { start: "25:00", vis: false })).json.planer[id].start, "", "the guest cannot hide it either");
+    assert.deepEqual((await call("DELETE", `planer/${id}`)).json.planer, {});
   });
+});
+
+test("a plan the host has not shown does not exist for the guest", async () => {
+  await withApp({ password: KEY }, async (call) => {
+    await call("POST", "import", BOARD, KEY);
+    for (const [method, path] of [["PATCH", ""], ["DELETE", ""], ["PUT", "/orden"], ["POST", "/segmenter"]]) assert.equal((await call(method, `planer/kladde${path}`, { titel: "x" })).status, 404);
+    assert.equal((await call("POST", "planer-vis")).status, 401);
+    assert.equal((await call("POST", "planer-vis", {}, KEY)).status, 200);
+    assert.deepEqual(Object.keys((await call("GET", "state")).json.planer), ["kladde"]);
+  });
+});
+
+test("the single plan of the first version becomes the first plan", () => {
+  const old = { ideer: {}, holdninger: {}, svar: {}, regler: "", plan: { titel: "Gammel", start: "18:00", segmenter: [{ id: "a", titel: "A", minutter: 5, note: "", ide: "" }] } };
+  const state = upgrade(old);
+  assert.deepEqual([state.plan, state.planer.foerste.titel, state.planer.foerste.vis, state.planer.foerste.segmenter.length], [undefined, "Gammel", true, 1]);
+  assert.deepEqual(upgrade({ ...old, plan: { titel: "", start: "", segmenter: [] } }).planer, {});
+  assert.deepEqual(upgrade(state), state);
 });
 
 test("importing twice changes nothing that is already there, and new ideas start hidden", () => {
   const state = emptyState();
-  assert.deepEqual(importInto(state, BOARD), { ideer: 2, holdninger: 2, svar: 0 });
+  assert.deepEqual(importInto(state, BOARD), { ideer: 2, holdninger: 2, svar: 0, planer: 1 });
   state.holdninger.vist.note = "rettet";
-  assert.deepEqual(importInto(state, BOARD), { ideer: 0, holdninger: 0, svar: 0 });
+  assert.deepEqual(importInto(state, BOARD), { ideer: 0, holdninger: 0, svar: 0, planer: 0 });
   assert.equal(state.holdninger.vist.note, "rettet");
   assert.equal(importInto(state, { ideer: [{ titel: "Ny" }, { hvad: "uden titel" }, null] }).ideer, 1);
   assert.equal(Object.keys(viewFor(state, false).ideer).join(), "vist");
@@ -112,8 +136,24 @@ test("the inbox takes ideas without a password, but only the host sees them", as
     assert.deepEqual([added[0][1].vis, added[0][1].kilde, added[0][1].gaest, ideer.vist.titel], [false, "claude", null, "Vist idé"]);
     const shown = (await call("PATCH", `ideer/${added[0][0]}`, { vis: true }, KEY)).json.ideer[added[0][0]];
     assert.deepEqual([shown.vis, shown.indbakke], [true, true]);
-    const many = (from) => Array.from({ length: 10 }, (_, i) => ({ titel: `Nr ${from + i}`, hvad: "x" }));
-    for (let i = 0; i < 10; i++) assert.equal((await call("POST", "indbakke", { ideer: many(i * 10) })).status, 200);
+    const many = (from) => Array.from({ length: 25 }, (_, i) => ({ titel: `Nr ${from + i}`, hvad: "x" }));
+    for (let i = 0; i < 4; i++) assert.equal((await call("POST", "indbakke", { ideer: many(i * 25) })).status, 200);
     assert.equal((await call("POST", "indbakke", { ideer: many(100) })).status, 429, "a full inbox takes no more");
+  });
+});
+
+test("the inbox takes plans, links segments to ideas by title, and a repeated call adds nothing", async () => {
+  await withApp({ password: KEY }, async (call) => {
+    await call("POST", "import", { ideer: BOARD.ideer }, KEY);
+    const body = { ideer: [{ titel: "Ny idé", hvad: "x" }], planer: [{ titel: "Januar", note: "HEMMELIG kladde", dato: "2027-01-09", start: "18:00", niveau: "easy", vis: true, segmenter: [{ titel: "A", ide: "vist idé" }, { titel: "B", ide: "Ny idé", under: true }, { titel: "C", ide: "findes ikke" }, { note: "uden titel" }] }, { titel: "Uden segmenter" }] };
+    const first = await call("POST", "indbakke", body);
+    assert.deepEqual([first.json.resultat, first.json.planer], [{ modtaget: 2 }, {}]);
+    const plans = async () => Object.entries((await call("GET", "state", undefined, KEY)).json.planer);
+    const [[id, plan]] = await plans();
+    assert.deepEqual([plan.vis, plan.niveau, plan.segmenter.length, plan.segmenter[0].ide, plan.segmenter[1].under, plan.segmenter[2].ide], [false, "easy", 3, "vist", true, ""]);
+    assert.equal(plan.segmenter[1].ide.length, 36);
+    await call("PATCH", `planer/${id}`, { dato: "2027-01-12", vis: true }, KEY);
+    await call("POST", "indbakke", body);
+    assert.equal((await plans()).length, 1, "also after it was moved to another day");
   });
 });

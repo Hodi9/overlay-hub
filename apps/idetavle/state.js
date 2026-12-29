@@ -1,13 +1,15 @@
 import crypto from "node:crypto";
 
-// The idea board: ideas, the host's own verdicts, the streamer's answers, and a run of show made of segments.
+// The idea board: ideas, the host's own verdicts, the streamer's answers, and and runs of show (plans) made of segments that can be put on a date.
 // Two kinds of visitors: the host (password) and the guest (only has the link). viewFor() decides what each one gets.
 export const FIELDS = ["hvad", "hvorfor", "hvordan", "hvornaar"];
 export const VERDICTS = ["koer", "ret", "drop"];
 export const ANSWERS = ["godkendt", "afvist"];
 export const MAX_IDEAS = 500;
-export const MAX_SEGMENTS = 60;
-export const MAX_PER_DROP = 10; // ideas in one call to the inbox
+export const MAX_SEGMENTS = 60; // per plan
+export const MAX_PLANS = 300;
+export const LEVELS = ["easy", "medium", "hard"];
+export const MAX_PER_DROP = 40; // ideas, and plans, in one call to the inbox
 export const MAX_INBOX = 100; // ideas from the inbox that the host has not dealt with yet
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -17,7 +19,15 @@ const isObject = (value) => Boolean(value) && typeof value === "object" && !Arra
 const text = (value, max, fallback = "") => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim().slice(0, max) : fallback);
 const line = (value, max, fallback = "") => (typeof value === "string" ? text(value.replace(/\s+/g, " "), max) : fallback);
 
-export const emptyState = () => ({ ideer: {}, holdninger: {}, svar: {}, regler: "", plan: { titel: "", start: "", segmenter: [] } });
+export const emptyState = () => ({ ideer: {}, holdninger: {}, svar: {}, regler: "", planer: {} });
+
+// The first version had one plan without a date. It keeps a fixed id, so reading twice gives the same plan.
+export function upgrade(state) {
+  const { plan, ...rest } = state;
+  if (rest.planer) return rest;
+  const used = plan && (plan.titel || plan.start || plan.segmenter?.length);
+  return { ...rest, planer: used ? { foerste: { ...cleanPlan(plan, { vis: true, nr: 0 }), segmenter: plan.segmenter } } : {} };
+}
 
 function cleanLinks(input) {
   return (Array.isArray(input) ? input : [])
@@ -73,17 +83,37 @@ export function cleanSegment(input, existing = {}) {
     id: existing.id || crypto.randomUUID(),
     titel,
     minutter: Number.isFinite(minutter) ? Math.round(Math.min(1440, Math.max(0, minutter))) : existing.minutter || 0,
-    note: text(input?.note, 2000, existing.note || ""),
+    note: text(input?.note, 4000, existing.note || ""),
+    under: typeof input?.under === "boolean" ? input.under : existing.under || false, // a sub-point of the segment above (2.1)
     ide: input?.ide === undefined ? existing.ide || "" : isId(input.ide) ? input.ide : ""
   };
 }
 
-export function cleanPlan(input, existing) {
-  return {
-    ...existing,
-    titel: line(input?.titel, 120, existing.titel),
-    start: typeof input?.start === "string" && /^(([01]\d|2[0-3]):[0-5]\d)?$/.test(input.start) ? input.start : existing.start
+const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+
+// Everything about a plan except its segments. An empty date means it is not on the calendar.
+export function cleanPlan(input, existing = {}) {
+  const plan = {
+    titel: line(input?.titel, 120, existing.titel || ""),
+    note: text(input?.note, 4000, existing.note || ""),
+    start: typeof input?.start === "string" && /^(([01]\d|2[0-3]):[0-5]\d)?$/.test(input.start) ? input.start : existing.start || "",
+    dato: typeof input?.dato === "string" && (input.dato === "" || isDate(input.dato)) ? input.dato : existing.dato || "",
+    niveau: LEVELS.includes(input?.niveau) ? input.niveau : existing.niveau || "",
+    nr: existing.nr ?? (Number.isFinite(input?.nr) ? input.nr : Date.now()),
+    vis: typeof input?.vis === "boolean" ? input.vis : existing.vis ?? false,
+    segmenter: existing.segmenter || []
   };
+  if (existing.indbakke) plan.indbakke = existing.indbakke;
+  return plan;
+}
+
+export function cleanSegments(input) {
+  const used = new Set();
+  return (Array.isArray(input) ? input : []).slice(0, MAX_SEGMENTS).map((raw) => {
+    const segment = cleanSegment(raw, isId(raw?.id) && !used.has(raw.id) ? { id: raw.id } : {});
+    if (segment) used.add(segment.id);
+    return segment;
+  }).filter(Boolean);
 }
 
 // Puts the segments in the order of ids. Ones that are not mentioned (just added by someone else) stay, last.
@@ -96,7 +126,7 @@ export function reorder(segments, ids) {
 // Adds what is not there yet. Nothing that is already on the board is changed, so the same file can be read in twice.
 // Accepts an export, or just { ideer: [ { titel, hvad, … } ] }.
 export function importInto(state, input) {
-  const count = { ideer: 0, holdninger: 0, svar: 0 };
+  const count = { ideer: 0, holdninger: 0, svar: 0, planer: 0 };
   const ideas = Array.isArray(input?.ideer) ? input.ideer.map((idea) => [idea?.id, idea]) : Object.entries(isObject(input?.ideer) ? input.ideer : {});
   let nr = Date.now();
   for (const [rawId, raw] of ideas) {
@@ -115,38 +145,59 @@ export function importInto(state, input) {
     }
   }
   if (!state.regler) state.regler = text(input?.regler, 20000);
-  if (!state.plan.segmenter.length && isObject(input?.plan)) {
-    const segmenter = (Array.isArray(input.plan.segmenter) ? input.plan.segmenter : []).slice(0, MAX_SEGMENTS).map((raw) => cleanSegment(raw)).filter(Boolean);
-    state.plan = { ...cleanPlan(input.plan, state.plan), segmenter };
+  const plans = isObject(input?.planer) ? input.planer : isObject(input?.plan) ? upgrade({ plan: input.plan }).planer : {};
+  for (const [id, raw] of Object.entries(plans)) {
+    if (!isId(id) || has(state.planer, id) || !isObject(raw) || Object.keys(state.planer).length >= MAX_PLANS) continue;
+    state.planer[id] = { ...cleanPlan(raw, typeof raw.indbakke === "string" ? { indbakke: raw.indbakke.slice(0, 200) } : {}), segmenter: cleanSegments(raw.segmenter) };
+    count.planer += 1;
   }
   return count;
 }
 
 const waiting = (state, id) => state.ideer[id].indbakke && !state.ideer[id].vis && !has(state.holdninger, id);
 
-// The inbox: anyone with the address can hand in ideas, but only the host sees them until they are shown to the guest.
-// An idea with a title that is already on the board is left out, so a repeated call does no harm. Returns how many usable
-// ideas were in the call (not how many were new, which would tell what is on the board), or null when the inbox is full.
+// The inbox: anyone with the address can hand in ideas and plans, but only the host sees them until they are shown to the
+// guest. What is already there (an idea with the same title, a plan that was handed in with the same title and date) is
+// left out, so a repeated call does no harm. Returns how much of the call was usable (not how much was new, which would
+// tell what is on the board), or null when the inbox is full.
 export function dropInto(state, input) {
-  const ideas = (Array.isArray(input?.ideer) ? input.ideer : []).slice(0, MAX_PER_DROP).map((raw) => {
+  const list = (value) => (Array.isArray(value) ? value : []).slice(0, MAX_PER_DROP);
+  const ideas = list(input?.ideer).map((raw) => {
     const { titel, hvad, hvorfor, hvordan, hvornaar, moenster, links, forael } = raw || {};
     return cleanIdea({ titel, hvad, hvorfor, hvordan, hvornaar, moenster, links, forael }, { kilde: "claude", vis: false, indbakke: true });
   }).filter((idea) => idea && idea.hvad);
-  const ids = Object.keys(state.ideer);
+  const plans = list(input?.planer).map((raw) => {
+    const { titel, note, start, dato, niveau, segmenter } = raw || {};
+    const plan = cleanPlan({ titel, note, start, dato, niveau });
+    return { ...plan, indbakke: `${plan.titel}|${plan.dato}`.toLowerCase(), segmenter: (Array.isArray(segmenter) ? segmenter : []).slice(0, MAX_SEGMENTS).map((s) => ({ ...cleanSegment(s), ide: line(s?.ide, 200) })).filter((s) => s.titel) };
+  }).filter((plan) => plan.titel && plan.segmenter.length);
+  const ids = Object.keys(state.ideer), planIds = Object.keys(state.planer);
+  const waitingPlans = planIds.filter((id) => state.planer[id].indbakke && !state.planer[id].vis).length;
   if (ids.length + ideas.length > MAX_IDEAS || ids.filter((id) => waiting(state, id)).length + ideas.length > MAX_INBOX) return null;
-  const key = (idea) => idea.titel.toLowerCase();
-  const titles = new Set(Object.values(state.ideer).map(key));
+  if (planIds.length + plans.length > MAX_PLANS || waitingPlans + plans.length > MAX_INBOX) return null;
+
+  const byTitle = new Map(Object.entries(state.ideer).map(([id, idea]) => [idea.titel.toLowerCase(), id]));
   let nr = Date.now();
   for (const idea of ideas) {
-    if (titles.has(key(idea))) continue;
-    titles.add(key(idea));
-    state.ideer[crypto.randomUUID()] = { ...idea, nr: nr++ };
+    if (byTitle.has(idea.titel.toLowerCase())) continue;
+    const id = crypto.randomUUID();
+    byTitle.set(idea.titel.toLowerCase(), id);
+    state.ideer[id] = { ...idea, nr: nr++ };
   }
-  return ideas.length;
+  const known = new Set(Object.values(state.planer).map((plan) => plan.indbakke));
+  for (const plan of plans) {
+    if (known.has(plan.indbakke)) continue;
+    known.add(plan.indbakke);
+    // A segment points at its idea by title (or id) in the call and by id on the board.
+    const segmenter = plan.segmenter.map((s) => ({ ...s, ide: has(state.ideer, s.ide) ? s.ide : byTitle.get(s.ide.toLowerCase()) || "" }));
+    state.planer[crypto.randomUUID()] = { ...plan, segmenter, nr: nr++ };
+  }
+  return ideas.length + plans.length;
 }
 
 const guestLink = (link) => { try { return !/(^|\.)notion\.(so|com|site)$/.test(new URL(link.u).hostname); } catch { return false; } };
 
+export const guestCanSeePlan = (state, id) => has(state.planer, id) && state.planer[id].vis === true;
 export const guestCanSee = (state, id) => has(state.ideer, id) && state.ideer[id].vis === true;
 
 // What the guest's link gets. Built field by field, so something new on an idea stays private until it is added here.
@@ -158,8 +209,13 @@ function guestView(state) {
     ideer[id] = { titel: shown.titel, hilsen: idea.gaest?.hilsen || "", ...Object.fromEntries(FIELDS.map((key) => [key, shown[key]])), links: idea.links.filter(guestLink), nr: idea.nr };
     if (has(state.svar, id)) svar[id] = { svar: state.svar[id].svar, kommentar: state.svar[id].kommentar };
   }
-  const segmenter = state.plan.segmenter.map((segment) => ({ ...segment, ide: has(ideer, segment.ide) ? segment.ide : "" }));
-  return { rolle: "gaest", ideer, svar, plan: { ...state.plan, segmenter } };
+  const planer = {};
+  for (const id of Object.keys(state.planer)) {
+    if (!guestCanSeePlan(state, id)) continue;
+    const { titel, note, start, dato, niveau, nr, segmenter } = state.planer[id];
+    planer[id] = { titel, note, start, dato, niveau, nr, segmenter: segmenter.map((segment) => ({ ...segment, ide: has(ideer, segment.ide) ? segment.ide : "" })) };
+  }
+  return { rolle: "gaest", ideer, svar, planer };
 }
 
 export const viewFor = (state, isHost) => (isHost ? { rolle: "vaert", ...state } : guestView(state));
