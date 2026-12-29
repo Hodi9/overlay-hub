@@ -89,6 +89,11 @@ services:
         sync: false
       - key: IDETAVLE_PASSWORD
         sync: false
+      # Lets the host ask Claude about an idea or a plan on the board. IDETAVLE_CLAUDE_LOFT: most dollars per month (5 if not set).
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: IDETAVLE_CLAUDE_LOFT
+        sync: false
       - key: NODE_VERSION
         value: 22
 
