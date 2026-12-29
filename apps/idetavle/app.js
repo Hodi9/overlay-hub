@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { createCounter } from "../_lib/channels.js";
-import { MAX_IDEAS, MAX_PLANS, MAX_SEGMENTS, cleanAnswer, cleanIdea, cleanPlan, cleanSegment, cleanSegments, cleanVerdict, dropInto, emptyState, guestCanSee, guestCanSeePlan, has, importInto, reorder, upgrade, viewFor } from "./state.js";
+import { MAX_IDEAS, MAX_PLANS, MAX_SEGMENTS, MAX_SHELF, PLAN_KEY, cleanAnswer, cleanIdea, cleanPlan, cleanReaction, cleanReactions, cleanSegment, cleanSegments, cleanVerdict, dropInto, emptyState, guestCanSee, guestCanSeePlan, guestCanSeeShelved, has, importInto, isId, reorder, shelve, upgrade, viewFor } from "./state.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -162,13 +162,18 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
     if (at < 0) throw problem(404, "Segmentet findes ikke længere.");
     return at;
   };
+  const findShelved = (state, req, id) => {
+    const at = state.hylde.findIndex((item) => item.id === id && (req.isHost || guestCanSeeShelved(item)));
+    if (at < 0) throw problem(404, "Segmentet ligger der ikke længere.");
+    return at;
+  };
   const checkIdea = (state, req, segment) => ({ ...segment, ide: (req.isHost ? has(state.ideer, segment.ide) : guestCanSee(state, segment.ide)) ? segment.ide : "" });
 
   router.post("/api/planer", small, change((state, req) => {
     if (Object.keys(state.planer).length >= MAX_PLANS) throw problem(400, "Der er ikke plads til flere køreplaner. Slet en gammel først.");
     const id = crypto.randomUUID();
     const plan = cleanPlan({ ...req.body, vis: req.isHost && req.body?.vis === false ? false : true });
-    state.planer[id] = { ...plan, segmenter: cleanSegments(req.body?.segmenter).map((segment) => checkIdea(state, req, segment)) };
+    state.planer[id] = { ...plan, segmenter: cleanSegments(req.body?.segmenter).map((segment) => checkIdea(state, req, segment)), reaktioner: cleanReactions(req.body?.reaktioner) }; // reaktioner: used to undo a removal
     return { id };
   }));
   router.patch("/api/planer/:id", small, change((state, req) => {
@@ -180,9 +185,19 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
   router.post("/api/planer/:id/segmenter", small, change((state, req) => {
     const plan = findPlan(state, req);
     if (plan.segmenter.length >= MAX_SEGMENTS) throw problem(400, `Køreplanen er fuld (${MAX_SEGMENTS} segmenter).`);
-    const segment = cleanSegment(req.body);
+    const at = Number.isInteger(req.body?.plads) ? Math.max(0, req.body.plads) : plan.segmenter.length; // plads: where it was dropped
+    const free = (id) => isId(id) && !plan.segmenter.some((other) => other.id === id);
+    if (req.body?.hylde) { // from the shelf, with the guest's answer if it had one
+      const from = findShelved(state, req, req.body.hylde), item = state.hylde[from];
+      const segment = cleanSegment(item, free(item.id) ? { id: item.id } : {});
+      state.hylde.splice(from, 1);
+      plan.segmenter.splice(at, 0, segment);
+      if (item.svar) plan.reaktioner = { ...plan.reaktioner, [segment.id]: item.svar };
+      return;
+    }
+    const { id } = req.body || {}; // sent when a removal is undone, so the guest's answer still belongs to it
+    const segment = cleanSegment(req.body, free(id) ? { id } : {});
     if (!segment) throw problem(400, "Skriv, hvad segmentet hedder.");
-    const at = Number.isInteger(req.body?.plads) ? Math.max(0, req.body.plads) : plan.segmenter.length; // plads: used to undo a removal
     plan.segmenter.splice(at, 0, checkIdea(state, req, segment));
   }));
   router.patch("/api/planer/:id/segmenter/:segment", small, change((state, req) => {
@@ -190,6 +205,22 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
     plan.segmenter[at] = cleanSegment({ ...req.body, ide: undefined }, old) || old;
   }));
   router.delete("/api/planer/:id/segmenter/:segment", change((state, req) => { const plan = findPlan(state, req); plan.segmenter.splice(findSegment(plan, req.params.segment), 1); }));
+  // Takes a segment out of the plan. gem: put it on the shelf (not needed when it is just an idea that is on the board).
+  router.post("/api/planer/:id/segmenter/:segment/ud", small, change((state, req) => {
+    const plan = findPlan(state, req), at = findSegment(plan, req.params.segment);
+    if (req.body?.gem && state.hylde.length >= MAX_SHELF) throw problem(400, "Der er ikke plads til flere løse segmenter. Slet nogle først.");
+    const [segment] = plan.segmenter.splice(at, 1);
+    if (!req.body?.gem) return;
+    state.hylde = [shelve(segment, { vis: plan.vis, fra: plan.titel, svar: plan.reaktioner?.[segment.id] }), ...state.hylde.filter((item) => item.id !== segment.id)];
+  }));
+  router.delete("/api/hylde/:id", change((state, req) => { state.hylde.splice(findShelved(state, req, req.params.id), 1); }));
+  // The guest's like or dislike and comment, on the plan itself (PLAN_KEY) or on one of its segments.
+  router.put("/api/planer/:id/svar/:target", small, change((state, req) => {
+    if (req.isHost) throw problem(403, "Kun Aggo kan svare her.");
+    const plan = findPlan(state, req), { target } = req.params;
+    if (target !== PLAN_KEY) findSegment(plan, target);
+    plan.reaktioner = { ...plan.reaktioner, [target]: cleanReaction({ svar: req.body?.svar, kommentar: req.body?.kommentar }, plan.reaktioner?.[target]) };
+  }));
   // Shows everything that waits in the inbox in one go.
   router.post("/api/planer-vis", hostOnly, change((state) => { for (const plan of Object.values(state.planer)) plan.vis = true; }));
 

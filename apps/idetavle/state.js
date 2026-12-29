@@ -8,6 +8,7 @@ export const ANSWERS = ["godkendt", "afvist"];
 export const MAX_IDEAS = 500;
 export const MAX_SEGMENTS = 60; // per plan
 export const MAX_PLANS = 300;
+export const MAX_SHELF = 100;
 export const LEVELS = ["easy", "medium", "hard"];
 export const MAX_PER_DROP = 40; // ideas, and plans, in one call to the inbox
 export const MAX_INBOX = 100; // ideas from the inbox that the host has not dealt with yet
@@ -20,14 +21,14 @@ const isObject = (value) => Boolean(value) && typeof value === "object" && !Arra
 const text = (value, max, fallback = "") => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim().slice(0, max) : fallback);
 const line = (value, max, fallback = "") => (typeof value === "string" ? text(value.replace(/\s+/g, " "), max) : fallback);
 
-export const emptyState = () => ({ ideer: {}, holdninger: {}, svar: {}, regler: "", planer: {} });
+export const emptyState = () => ({ ideer: {}, holdninger: {}, svar: {}, regler: "", planer: {}, hylde: [] });
 
 // The first version had one plan without a date. It keeps a fixed id, so reading twice gives the same plan.
 export function upgrade(state) {
   const { plan, ...rest } = state;
-  if (rest.planer) return rest;
+  if (rest.planer) return { ...rest, hylde: rest.hylde || [] };
   const used = plan && (plan.titel || plan.start || plan.segmenter?.length);
-  return { ...rest, planer: used ? { foerste: { ...cleanPlan(plan, { vis: true, nr: 0 }), segmenter: plan.segmenter } } : {} };
+  return { ...rest, hylde: [], planer: used ? { foerste: { ...cleanPlan(plan, { vis: true, nr: 0 }), segmenter: plan.segmenter } } : {} };
 }
 
 function cleanLinks(input) {
@@ -77,6 +78,18 @@ export function cleanAnswer(input, existing = {}, titel = "") {
   };
 }
 
+// The guest's likes, dislikes and comments on a plan: { _plan: { svar, kommentar }, <segment id>: { … } }. Kept beside the
+// segments and not on them, so an edit by the host never touches them and an undone removal gets its answer back.
+export const PLAN_KEY = "_plan"; // not a valid id, so it cannot be mistaken for a segment
+export function cleanReaction(input, existing = {}) {
+  const { svar, kommentar } = cleanAnswer(input, existing);
+  return { svar, kommentar };
+}
+export function cleanReactions(input) {
+  const entries = Object.entries(isObject(input) ? input : {}).filter(([key, value]) => (key === PLAN_KEY || isId(key)) && isObject(value));
+  return Object.fromEntries(entries.slice(0, MAX_SEGMENTS * 5).map(([key, value]) => [key, cleanReaction(value)]));
+}
+
 export function cleanSegment(input, existing = {}) {
   const titel = line(input?.titel, 200, existing.titel || "");
   if (!titel) return null;
@@ -87,6 +100,7 @@ export function cleanSegment(input, existing = {}) {
     minutter: Number.isFinite(minutter) ? Math.round(Math.min(1440, Math.max(0, minutter))) : existing.minutter || 0,
     note: text(input?.note, 4000, existing.note || ""),
     under: typeof input?.under === "boolean" ? input.under : existing.under || false, // a sub-point of the segment above (2.1)
+    niveau: level(input?.niveau, existing.niveau),
     ide: input?.ide === undefined ? existing.ide || "" : isId(input.ide) ? input.ide : ""
   };
 }
@@ -103,7 +117,8 @@ export function cleanPlan(input, existing = {}) {
     niveau: level(input?.niveau, existing.niveau),
     nr: existing.nr ?? (Number.isFinite(input?.nr) ? input.nr : Date.now()),
     vis: typeof input?.vis === "boolean" ? input.vis : existing.vis ?? false,
-    segmenter: existing.segmenter || []
+    segmenter: existing.segmenter || [],
+    reaktioner: existing.reaktioner || {}
   };
   if (existing.indbakke) plan.indbakke = existing.indbakke;
   return plan;
@@ -118,6 +133,10 @@ export function cleanSegments(input) {
   }).filter(Boolean);
 }
 
+// The shelf: segments taken out of a plan, ready to be put into another one. vis: the guest could see the plan it came from.
+export const shelve = (segment, { vis, fra, svar }) => ({ ...segment, vis: vis === true, fra: line(fra, 120), svar: svar ? cleanReaction(svar) : null });
+export const guestCanSeeShelved = (item) => item.vis === true;
+
 // Puts the segments in the order of ids. Ones that are not mentioned (just added by someone else) stay, last.
 export function reorder(segments, ids) {
   const byId = new Map(segments.map((segment) => [segment.id, segment]));
@@ -126,7 +145,8 @@ export function reorder(segments, ids) {
 }
 
 // Adds what is not there yet. Nothing that is already on the board is changed, so the same file can be read in twice.
-// Accepts an export, or just { ideer: [ { titel, hvad, … } ] }. { niveauer: { id: "easy" } } fills in levels that are missing.
+// Accepts an export, or just { ideer: [ { titel, hvad, … } ] }. { niveauer: { id: "easy" } } fills in levels that are missing,
+// and { segmentniveauer: { "title": "easy" } } does it for segments that do not come from an idea.
 export function importInto(state, input) {
   const count = { ideer: 0, holdninger: 0, svar: 0, planer: 0, niveauer: 0 };
   const ideas = Array.isArray(input?.ideer) ? input.ideer.map((idea) => [idea?.id, idea]) : Object.entries(isObject(input?.ideer) ? input.ideer : {});
@@ -151,12 +171,25 @@ export function importInto(state, input) {
     state.ideer[id].niveau = value;
     count.niveauer += 1;
   }
+  const levels = isObject(input?.segmentniveauer) ? input.segmentniveauer : {};
+  for (const segment of Object.values(state.planer).flatMap((plan) => plan.segmenter)) {
+    if (segment.niveau || segment.ide || !Object.hasOwn(levels, segment.titel) || !LEVELS.includes(levels[segment.titel])) continue;
+    segment.niveau = levels[segment.titel];
+    count.niveauer += 1;
+  }
   if (!state.regler) state.regler = text(input?.regler, 20000);
   const plans = isObject(input?.planer) ? input.planer : isObject(input?.plan) ? upgrade({ plan: input.plan }).planer : {};
   for (const [id, raw] of Object.entries(plans)) {
     if (!isId(id) || has(state.planer, id) || !isObject(raw) || Object.keys(state.planer).length >= MAX_PLANS) continue;
-    state.planer[id] = { ...cleanPlan(raw, typeof raw.indbakke === "string" ? { indbakke: raw.indbakke.slice(0, 200) } : {}), segmenter: cleanSegments(raw.segmenter) };
+    state.planer[id] = { ...cleanPlan(raw, typeof raw.indbakke === "string" ? { indbakke: raw.indbakke.slice(0, 200) } : {}), segmenter: cleanSegments(raw.segmenter), reaktioner: cleanReactions(raw.reaktioner) };
     count.planer += 1;
+  }
+  const shelved = new Set(state.hylde.map((item) => item.id));
+  for (const raw of Array.isArray(input?.hylde) ? input.hylde : []) {
+    const segment = isId(raw?.id) && !shelved.has(raw.id) && state.hylde.length < MAX_SHELF ? cleanSegment(raw, { id: raw.id }) : null;
+    if (!segment) continue;
+    shelved.add(segment.id);
+    state.hylde.push(shelve(segment, raw));
   }
   return count;
 }
@@ -219,10 +252,11 @@ function guestView(state) {
   const planer = {};
   for (const id of Object.keys(state.planer)) {
     if (!guestCanSeePlan(state, id)) continue;
-    const { titel, note, start, dato, niveau, nr, segmenter } = state.planer[id];
-    planer[id] = { titel, note, start, dato, niveau, nr, segmenter: segmenter.map((segment) => ({ ...segment, ide: has(ideer, segment.ide) ? segment.ide : "" })) };
+    const { titel, note, start, dato, niveau, nr, segmenter, reaktioner = {} } = state.planer[id];
+    planer[id] = { titel, note, start, dato, niveau, nr, reaktioner, segmenter: segmenter.map((segment) => ({ ...segment, ide: has(ideer, segment.ide) ? segment.ide : "" })) };
   }
-  return { rolle: "gaest", ideer, svar, planer };
+  const hylde = state.hylde.filter(guestCanSeeShelved).map(({ id, titel, minutter, note, under, niveau, ide, fra }) => ({ id, titel, minutter, note, under, niveau, fra, ide: has(ideer, ide) ? ide : "" }));
+  return { rolle: "gaest", ideer, svar, planer, hylde };
 }
 
 export const viewFor = (state, isHost) => (isHost ? { rolle: "vaert", ...state } : guestView(state));

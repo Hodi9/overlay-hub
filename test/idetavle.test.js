@@ -169,7 +169,60 @@ test("levels: filled in where missing, changed by the host, seen by both", async
     assert.deepEqual([await change("medium"), await change("x"), await change(undefined)], ["medium", "medium", "medium"]);
     assert.equal((await call("GET", "state")).json.ideer.vist.niveau, "medium");
     assert.equal(await change(""), "");
-    const id = (await call("POST", "planer", { titel: "Plan", niveau: "hard" })).json.resultat.id;
+    const id = (await call("POST", "planer", { titel: "Plan", niveau: "hard", segmenter: [{ titel: "Løs" }, { titel: "Sat", niveau: "hard" }, { titel: "Idé", ide: "vist" }] })).json.resultat.id;
+    const levels = (await call("POST", "import", { segmentniveauer: { "Løs": "easy", Sat: "easy", "Idé": "easy" } }, KEY)).json.planer[id].segmenter.map((segment) => segment.niveau);
+    assert.deepEqual(levels, ["easy", "hard", ""], "segments: only the ones without a level or an idea");
     assert.equal((await call("PATCH", `planer/${id}`, { niveau: "" })).json.planer[id].niveau, "");
+  });
+});
+
+test("the guest likes and comments on a plan and its segments, and the answer follows the segment", async () => {
+  await withApp({ password: KEY }, async (call) => {
+    const made = await call("POST", "planer", { titel: "Plan", segmenter: [{ titel: "A" }, { titel: "B" }] });
+    const id = made.json.resultat.id, [a, b] = made.json.planer[id].segmenter;
+    assert.equal((await call("PUT", `planer/${id}/svar/_plan`, { svar: "godkendt" }, KEY)).status, 403, "the host cannot answer for the guest");
+    await call("PUT", `planer/${id}/svar/_plan`, { svar: "godkendt" });
+    await call("PUT", `planer/${id}/svar/_plan`, { kommentar: "Fed" });
+    await call("PUT", `planer/${id}/svar/${b.id}`, { svar: "afvist", kommentar: "For lang" });
+    assert.equal((await call("PUT", `planer/${id}/svar/findes-ikke`, { svar: "godkendt" })).status, 404);
+    const expected = { _plan: { svar: "godkendt", kommentar: "Fed" }, [b.id]: { svar: "afvist", kommentar: "For lang" } };
+    await call("PUT", `planer/${id}/orden`, { ids: [b.id, a.id] }, KEY);
+    await call("PATCH", `planer/${id}/segmenter/${b.id}`, { titel: "B2" }, KEY);
+    await call("PATCH", `planer/${id}`, { titel: "Ny titel", reaktioner: {} }, KEY);
+    await call("DELETE", `planer/${id}/segmenter/${b.id}`, undefined, KEY);
+    const undone = (await call("POST", `planer/${id}/segmenter`, { ...b, plads: 0 }, KEY)).json.planer[id];
+    assert.deepEqual([undone.segmenter[0].id, undone.reaktioner], [b.id, expected]);
+    assert.notEqual((await call("POST", `planer/${id}/segmenter`, b)).json.planer[id].segmenter[2].id, b.id, "an id in use is not used twice");
+    await call("DELETE", `planer/${id}`, undefined, KEY);
+    const back = await call("POST", "planer", undone, KEY);
+    assert.deepEqual(back.json.planer[back.json.resultat.id].reaktioner, expected, "undoing the removal of a plan keeps the answers");
+    await call("POST", "indbakke", { planer: [{ titel: "Falsk", segmenter: [{ titel: "x" }], reaktioner: { _plan: { svar: "godkendt" } } }] });
+    assert.deepEqual(Object.values((await call("GET", "state", undefined, KEY)).json.planer).find((plan) => plan.titel === "Falsk").reaktioner, {});
+    await call("POST", "import", BOARD, KEY);
+    assert.equal((await call("PUT", "planer/kladde/svar/_plan", { svar: "godkendt" })).status, 404, "a hidden plan cannot be answered");
+  });
+});
+
+test("a segment can be taken out and put into another plan, with its answer, and hidden ones stay hidden", async () => {
+  await withApp({ password: KEY }, async (call) => {
+    const make = async (titel, vis) => { const r = (await call("POST", "planer", { titel, vis, segmenter: [{ titel: `${titel} 1`, minutter: 20, note: "Tekst" }, { titel: `${titel} 2` }] }, KEY)).json; return [r.resultat.id, r.planer[r.resultat.id].segmenter]; };
+    const [open, [a]] = await make("Åben", true), [secret, [h]] = await make("HEMMELIG", false);
+    await call("PUT", `planer/${open}/svar/${a.id}`, { svar: "godkendt" });
+    let state = (await call("POST", `planer/${open}/segmenter/${a.id}/ud`, { gem: true })).json;
+    assert.deepEqual([state.planer[open].segmenter.length, state.hylde], [1, [{ ...a, fra: "Åben" }]]);
+    await call("POST", `planer/${secret}/segmenter/${h.id}/ud`, { gem: true }, KEY);
+    const guest = await call("GET", "state");
+    assert.doesNotMatch(guest.text, /HEMMELIG/);
+    assert.equal(guest.json.hylde.length, 1);
+    assert.equal((await call("POST", `planer/${open}/segmenter`, { hylde: h.id })).status, 404);
+    assert.equal((await call("DELETE", `hylde/${h.id}`)).status, 404);
+    const copy = emptyState();
+    importInto(copy, (await call("GET", "state", undefined, KEY)).json);
+    assert.equal(copy.hylde.length, 2, "a copy of the board has the shelf too");
+    state = (await call("POST", `planer/${secret}/segmenter`, { hylde: a.id, plads: 0 }, KEY)).json;
+    assert.deepEqual([state.planer[secret].segmenter[0], state.planer[secret].reaktioner[a.id].svar, state.hylde.length], [a, "godkendt", 1]);
+    state = (await call("POST", `planer/${secret}/segmenter/${a.id}/ud`, {}, KEY)).json;
+    assert.equal(state.hylde.length, 1, "without gem it is just removed");
+    assert.deepEqual((await call("DELETE", `hylde/${h.id}`, undefined, KEY)).json.hylde, []);
   });
 });
