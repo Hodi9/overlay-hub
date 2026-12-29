@@ -7,6 +7,8 @@ export const VERDICTS = ["koer", "ret", "drop"];
 export const ANSWERS = ["godkendt", "afvist"];
 export const MAX_IDEAS = 500;
 export const MAX_SEGMENTS = 60;
+export const MAX_PER_DROP = 10; // ideas in one call to the inbox
+export const MAX_INBOX = 100; // ideas from the inbox that the host has not dealt with yet
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 export const isId = (value) => typeof value === "string" && ID_RE.test(value);
@@ -41,6 +43,7 @@ export function cleanIdea(input, existing = {}) {
   idea.kilde = ["dig", "claude"].includes(input?.kilde) ? input.kilde : existing.kilde || "dig";
   idea.forael = isId(input?.forael) ? input.forael : existing.forael || "";
   idea.nr = Number.isFinite(input?.nr) ? input.nr : existing.nr ?? Date.now();
+  if (existing.indbakke) idea.indbakke = true; // came in through the inbox
   idea.vis = typeof input?.vis === "boolean" ? input.vis : existing.vis ?? false;
   idea.gaest = input?.gaest === undefined ? existing.gaest || null : cleanGuestText(input.gaest);
   return idea;
@@ -117,6 +120,29 @@ export function importInto(state, input) {
     state.plan = { ...cleanPlan(input.plan, state.plan), segmenter };
   }
   return count;
+}
+
+const waiting = (state, id) => state.ideer[id].indbakke && !state.ideer[id].vis && !has(state.holdninger, id);
+
+// The inbox: anyone with the address can hand in ideas, but only the host sees them until they are shown to the guest.
+// An idea with a title that is already on the board is left out, so a repeated call does no harm. Returns how many usable
+// ideas were in the call (not how many were new, which would tell what is on the board), or null when the inbox is full.
+export function dropInto(state, input) {
+  const ideas = (Array.isArray(input?.ideer) ? input.ideer : []).slice(0, MAX_PER_DROP).map((raw) => {
+    const { titel, hvad, hvorfor, hvordan, hvornaar, moenster, links, forael } = raw || {};
+    return cleanIdea({ titel, hvad, hvorfor, hvordan, hvornaar, moenster, links, forael }, { kilde: "claude", vis: false, indbakke: true });
+  }).filter((idea) => idea && idea.hvad);
+  const ids = Object.keys(state.ideer);
+  if (ids.length + ideas.length > MAX_IDEAS || ids.filter((id) => waiting(state, id)).length + ideas.length > MAX_INBOX) return null;
+  const key = (idea) => idea.titel.toLowerCase();
+  const titles = new Set(Object.values(state.ideer).map(key));
+  let nr = Date.now();
+  for (const idea of ideas) {
+    if (titles.has(key(idea))) continue;
+    titles.add(key(idea));
+    state.ideer[crypto.randomUUID()] = { ...idea, nr: nr++ };
+  }
+  return ideas.length;
 }
 
 const guestLink = (link) => { try { return !/(^|\.)notion\.(so|com|site)$/.test(new URL(link.u).hostname); } catch { return false; } };

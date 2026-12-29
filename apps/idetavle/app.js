@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { createCounter } from "../_lib/channels.js";
-import { MAX_IDEAS, MAX_SEGMENTS, cleanAnswer, cleanIdea, cleanPlan, cleanSegment, cleanVerdict, emptyState, guestCanSee, has, importInto, reorder, viewFor } from "./state.js";
+import { MAX_IDEAS, MAX_SEGMENTS, cleanAnswer, cleanIdea, cleanPlan, cleanSegment, cleanVerdict, dropInto, emptyState, guestCanSee, has, importInto, reorder, viewFor } from "./state.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -134,6 +134,14 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
   // The verdict and the answer stay, so they can still be learned from (and come back if the idea does).
   router.delete("/api/ideer/:id", hostOnly, change((state, req) => {
     if (has(state.ideer, req.params.id)) delete state.ideer[req.params.id];
+  }));
+
+  // The inbox (see dropInto): lets a script or an assistant hand in ideas without the host's password.
+  router.post("/api/indbakke", small, change((state, req) => {
+    const modtaget = dropInto(state, req.body);
+    if (modtaget === null) throw problem(429, "Indbakken er fuld. Bedøm eller slet nogle af de nye idéer først.");
+    if (!modtaget) throw problem(400, "Hver idé skal have en titel og et hvad.");
+    return { modtaget };
   }));
 
   router.post("/api/import", hostOnly, express.json({ limit: "3mb" }), change((state, req) => importInto(state, req.body)));

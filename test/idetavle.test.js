@@ -97,3 +97,23 @@ test("importing twice changes nothing that is already there, and new ideas start
 test("reorder keeps segments the caller did not know about", () => {
   assert.deepEqual(reorder([{ id: "a" }, { id: "b" }, { id: "c" }], ["c", "a", "zz", "c"]).map((s) => s.id), ["c", "a", "b"]);
 });
+
+test("the inbox takes ideas without a password, but only the host sees them", async () => {
+  await withApp({ password: KEY }, async (call) => {
+    await call("POST", "import", BOARD, KEY);
+    const idea = { titel: "Fra indbakken", hvad: "HEMMELIG ny", hvorfor: "y", vis: true, kilde: "dig", gaest: { titel: "z" }, id: "vist", nr: 1 };
+    const answer = await call("POST", "indbakke", { ideer: [idea, idea, { titel: "Vist idé", hvad: "x" }, { titel: "Uden hvad" }, null] });
+    assert.deepEqual([answer.status, answer.json.resultat], [200, { modtaget: 3 }]);
+    assert.doesNotMatch(answer.text, /HEMMELIG|indbakken/);
+    assert.equal((await call("POST", "indbakke", { ideer: [{ titel: "Uden hvad" }] })).status, 400);
+    const { ideer } = (await call("GET", "state", undefined, KEY)).json;
+    const added = Object.entries(ideer).filter(([, value]) => value.indbakke);
+    assert.equal(added.length, 1, "titles already on the board are skipped");
+    assert.deepEqual([added[0][1].vis, added[0][1].kilde, added[0][1].gaest, ideer.vist.titel], [false, "claude", null, "Vist idé"]);
+    const shown = (await call("PATCH", `ideer/${added[0][0]}`, { vis: true }, KEY)).json.ideer[added[0][0]];
+    assert.deepEqual([shown.vis, shown.indbakke], [true, true]);
+    const many = (from) => Array.from({ length: 10 }, (_, i) => ({ titel: `Nr ${from + i}`, hvad: "x" }));
+    for (let i = 0; i < 10; i++) assert.equal((await call("POST", "indbakke", { ideer: many(i * 10) })).status, 200);
+    assert.equal((await call("POST", "indbakke", { ideer: many(100) })).status, 429, "a full inbox takes no more");
+  });
+});

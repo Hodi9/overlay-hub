@@ -150,11 +150,12 @@ addEventListener('beforeunload',e=>{if(kladder.size){gemAlt();e.preventDefault()
 
 // Idéerne
 const alle=()=>Object.entries(data.ideer).map(([id,i])=>({id,...i})).sort((a,b)=>a.nr-b.nr);
-const FILTRE=()=>vaert()?[['alle','Alle',()=>true],['mangler','Ikke bedømt',i=>!mit(i.id)],['bedoemt','Bedømt',i=>mit(i.id)],['aggo','Aggo har svaret',i=>svaret(data.svar[i.id],'svar','kommentar')],['skjult','Skjult for Aggo',i=>!i.vis]]
+const ny=i=>i.indbakke&&!i.vis&&!mit(i.id);
+const FILTRE=()=>vaert()?[['alle','Alle',()=>true],['nye','Nye',ny],['mangler','Ikke bedømt',i=>!mit(i.id)],['bedoemt','Bedømt',i=>mit(i.id)],['aggo','Aggo har svaret',i=>svaret(data.svar[i.id],'svar','kommentar')],['skjult','Skjult for Aggo',i=>!i.vis]]
   :[['alle','Alle',()=>true],['mangler','Mangler dit svar',i=>!mit(i.id)],['bedoemt','Besvaret',i=>mit(i.id)]];
 function tegnIdeer(){
   const a=alle(),F=FILTRE();if(!F.some(f=>f[0]===filter))filter='alle';
-  const m=a.filter(F[1][2]).length;$('tael').textContent=!a.length?'Der er ingen idéer på tavlen endnu':m?`${m} af ${a.length} idéer ${vaert()?'venter på din bedømmelse':'mangler dit svar'}`:'Alle idéer er besvaret';
+  const m=a.filter(F.find(f=>f[0]==='mangler')[2]).length;$('tael').textContent=!a.length?'Der er ingen idéer på tavlen endnu':m?`${m} af ${a.length} idéer ${vaert()?'venter på din bedømmelse':'mangler dit svar'}`:'Alle idéer er besvaret';
   $('filtre').replaceChildren(...F.map(([k,n,f])=>{const b=knap(`${n} (${a.filter(f).length})`,()=>{filter=k;tegn()},'','f-'+k);b.setAttribute('aria-pressed',filter===k);return b}));
   // Den åbne idé bliver stående, selv om et svar flytter den ud af filteret.
   const v=a.filter(i=>F.find(f=>f[0]===filter)[2](i)||i.id===aaben),l=$('liste');l.replaceChildren(...v.map(ide));
@@ -166,7 +167,7 @@ function ide(i){
   if(vaert()){if(DOM[v.dom])s.append(el('span',DOM[v.dom],v.dom));else if(mit(i.id))s.append(el('span','Kommenteret'))}
   else if(SVAR[v.svar])s.append(el('span',SVAR[v.svar],v.svar));else if(mit(i.id))s.append(el('span','Kommenteret'));
   if(A&&svaret(A,'svar','kommentar'))s.append(el('span',A.svar?'Aggo: '+SVAR[A.svar].toLowerCase():'Aggo har kommenteret',A.svar));
-  if(vaert()&&!i.vis)s.append(el('span','Skjult for Aggo'));
+  if(vaert()&&!i.vis)s.append(el('span',ny(i)?'Ny, skjult for Aggo':'Skjult for Aggo'));
   if(data.plan.segmenter.some(x=>x.ide===i.id))s.append(el('span','I køreplanen'));
   if(s.children.length)b.append(s);h.append(b);r.append(h);if(o)r.append(krop(i));return r;
 }
