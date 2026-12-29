@@ -111,6 +111,20 @@ dialog .raekke{margin-top:18px}
 .fejl{color:var(--dr);font-weight:500;margin-top:10px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 18px;display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100vw - 24px);z-index:5}
 #toast button{background:none;border-color:currentColor}
+#planliste{display:none}
+@media(min-width:1150px){
+.in{max-width:1680px}
+main{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 264px;gap:clamp(20px,2.4vw,44px)}
+#planliste{display:flex;flex-direction:column;height:min(76vh,820px);padding-top:4px}
+#koereplan{position:relative}#p_valg{display:none}.planvalg{position:absolute;top:0;right:6px;margin:0;display:block}#h-p{margin-bottom:22px}
+}
+#l_soeg{margin:8px 0}
+#l_alle{overflow-y:auto;flex:1;padding:2px 6px 20px 2px}
+#l_alle h3{font-size:14px;font-weight:600;color:var(--soft);margin:12px 0 4px}#l_alle h3:first-child{margin-top:2px}#l_alle h3::first-letter{text-transform:uppercase}
+#l_alle button{display:block;width:100%;text-align:left;padding:7px 10px;margin-bottom:4px;font-size:15px;line-height:1.3;background:var(--fill);border-left:5px solid var(--nk,var(--line));overflow-wrap:anywhere}
+#l_alle button:hover{background:var(--sel)}
+#l_alle button span{display:block;font-size:14px;font-weight:500;color:var(--soft)}
+#l_alle button[aria-current=true]{background:var(--sel);box-shadow:0 0 0 1px var(--ink)}
 @media(max-width:820px){
 #faner{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;position:sticky;top:0;background:var(--bg);padding-block:8px;z-index:3;margin-bottom:12px}
 #faner button{padding-inline:4px}
@@ -141,6 +155,7 @@ body:not([data-fane=ideer]) #katalog,body:not([data-fane=plan]) #koereplan,body:
 <p id="tomplan" hidden>Køreplanen er tom. Lav et segment her, eller åbn en idé, og tryk Læg i køreplanen.</p>
 <ol id="segmenter"></ol><button id="nyseg">Nyt segment</button><p id="ialt"></p>
 <div class="raekke" id="planknapper"><button id="visplan" class="vaert" hidden></button><button class="let" id="sletplan">Slet køreplanen</button></div></div></section>
+<section id="planliste" aria-labelledby="h-l"><h2 id="h-l">Alle køreplaner</h2><input id="l_soeg" type="search" placeholder="Søg" aria-label="Søg i køreplaner"><div id="l_alle"></div></section>
 </main>
 <section id="kalender" aria-labelledby="h-k"><div class="raekke hoved"><h2 id="h-k">Kalender</h2><div class="raekke"><button id="visalle" hidden></button><button id="forrige" aria-label="Forrige måned">←</button><span id="maaned" role="status"></span><button id="naeste" aria-label="Næste måned">→</button><button id="idag">I dag</button></div></div>
 <p class="soft">Træk en køreplan hen på en dag. Tryk på den for at åbne den.</p>
@@ -287,6 +302,16 @@ function tegnPlan(){
     r.append(g,t,q);if(s.note)r.append(medLinks(s.note));return r}));
   $('tomplan').hidden=S.length>0;$('ialt').textContent=S.length?`I alt ${varighed(sum)}${slut===null?'':`, slutter kl. ${kl(slut)}`}`:'';
 }
+// Listen over alle køreplaner: de kommende først, så dem uden dag og til sidst de tidligere. Søger i navne, dage og segmenter.
+function tegnListe(){
+  const a=planer(),i=iso(new Date()),ord=$('l_soeg').value.toLowerCase().split(/\s+/).filter(Boolean),G=new Map();$('h-l').textContent=`Alle køreplaner (${a.length})`;
+  const tekst=p=>[navn(p),NIV[p.niveau],p.dato&&dag(p.dato).toLocaleDateString('da-DK',{weekday:'long',day:'numeric',month:'long'}),...p.segmenter.map(s=>s.titel)].join(' ').toLowerCase();
+  const v=a.filter(p=>{const t=tekst(p);return ord.every(o=>t.includes(o))});
+  for(const p of[...v.filter(p=>p.dato>=i),...v.filter(p=>!p.dato),...v.filter(p=>p.dato&&p.dato<i).reverse()]){const g=!p.dato?'Uden dag':p.dato<i?'Tidligere':dag(p.dato).toLocaleDateString('da-DK',{month:'long',year:'numeric'});if(!G.has(g))G.set(g,[]);
+    const b=knap(navn(p),()=>visPlan(p.id),p.niveau,'l-'+p.id),u=[p.dato&&kortDato(p.dato),NIV[p.niveau]].filter(Boolean).join(', ');if(u)b.append(el('span',u));if(vaert()&&!p.vis)b.append(el('span','Skjult for Aggo'));b.setAttribute('aria-current',p.id===valgt);G.get(g).push(b)}
+  $('l_alle').replaceChildren(...[...G].flatMap(([g,b])=>[el('h3',g),...b]));if(!v.length)$('l_alle').append(el('p',a.length?'Ingen køreplaner passer til søgningen.':'Der er ingen køreplaner endnu.','soft'));
+}
+$('l_soeg').oninput=()=>tegnListe();
 function ryk(fra,til){
   const p=data.planer[valgt],S=p.segmenter;if(til<0||til>=S.length||til===fra)return;const ny=[...S],[x]=ny.splice(fra,1);ny.splice(til,0,x);p.segmenter=ny;tegn();
   kald('PUT',`planer/${valgt}/orden`,{ids:ny.map(s=>s.id)}).catch(e=>{toast(e.message);hent()});
@@ -351,7 +376,7 @@ function tegn(){
   if(!data)return;if(skriver()||ned||traek){venter=true;return}venter=false;
   const k=document.activeElement?.dataset?.k;for(const e of document.querySelectorAll('.vaert'))e.hidden=!vaert();
   $('login').hidden=vaert()||somGaest;$('proeve').hidden=!somGaest;$('planen').inert=somGaest;$('nyplan').disabled=somGaest;
-  tegnIdeer();tegnPlan();tegnKalender();for(const b of $('faner').children)b.setAttribute('aria-pressed',b.dataset.f===document.body.dataset.fane);
+  tegnIdeer();tegnPlan();tegnListe();tegnKalender();for(const b of $('faner').children)b.setAttribute('aria-pressed',b.dataset.f===document.body.dataset.fane);
   if(k&&!document.querySelector('dialog[open]'))document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({preventScroll:true});
 }
 addEventListener('pointerdown',()=>ned=true,true);
