@@ -118,8 +118,7 @@ details{margin-top:14px}summary{cursor:pointer;font-weight:600;padding-block:8px
 .reak.svar{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;width:fit-content;max-width:100%}
 .seg .reak{grid-column:2/-1;margin:8px 6px 2px}
 #l_status{margin:0 0 16px;gap:10px}#l_status label{margin:0}#l_status select{width:auto}
-.raad{margin:18px 0}.raad .hint{font-size:14px;color:var(--soft);margin-top:6px}.raad .fejl{margin-top:8px}.raad .dom{margin:12px 0}.raad .dom>*+*{margin-top:10px}.raad summary{font-size:17px;font-weight:600;cursor:pointer;min-height:32px}
-.raad ol{padding-left:22px;display:grid;gap:12px}.raad p{white-space:pre-line;overflow-wrap:anywhere}.alt{border-top:1px solid var(--line);padding-top:12px}.alt h4{margin:0 0 6px;font-size:17px}.alt h4 .niv{margin-left:8px}.alt p{margin-top:6px}.alt .raekke{margin-top:10px}
+.raad{margin:18px 0}.raad .hint{font-size:14px;color:var(--soft);margin-top:6px}
 #l_reak .reak{margin-bottom:18px}
 #planhoved{display:flex;gap:12px;justify-content:space-between;align-items:flex-start}#planhoved>button{flex:none}
 .seg{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:start;padding:8px 8px 10px 0;border-radius:12px;transition:transform .15s}
@@ -342,42 +341,12 @@ function krop(i){
 const slet=i=>proev(async()=>{const id=i.id;await gem(id);await kald('DELETE','ideer/'+id);toast('Idéen er slettet',()=>proev(()=>kald('POST','import',{ideer:[i]})))});
 const felter=i=>FELT.filter(([f])=>i[f]).map(([f,n])=>`## ${n}\n\n${i[f]}`).join('\n\n');
 function notion(i){const v=min(i.id),A=data.svar[i.id],l=[];if(DOM[v.dom]||v.note)l.push(`## Min note\n\n${[DOM[v.dom],v.note].filter(Boolean).join('. ')}`);if(svaret(A,'svar','kommentar'))l.push(`## Aggos svar\n\n${[SVAR[A.svar],A.kommentar].filter(Boolean).join('. ')}`);return[`# ${i.titel}`,felter(i),...l].join('\n\n')}
-// Claudes råd om en køreplan eller en idé, kun for værten. Med en nøgle på serveren kommer svaret her på siden; ellers kopieres den samme tekst.
-const RAAD={huller:'Find hullerne',alternativer:'Foreslå alternativer'},lukket=new Set();let raadUr=0;
-const dollar=x=>x.toLocaleString('da-DK',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
-const iGang=r=>!!r?.venter&&Date.now()-r.tid<36e4;
-function spoergClaude(type,id,k){
-  const sti=`raad/${type}/${id}/${k}`;lukket.delete(sti);
-  return proev(async()=>{await gemAlt();if(data.claude.klar)return kald('POST',sti);
-    const r=await fetch(ROD+'api/'+sti,{headers:{'x-idetavle-key':encodeURIComponent(kode)}}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Noget gik galt. Prøv igen.');
-    await kopier(d.tekst,'Kopieret. Åbn Claude, sæt teksten ind, og send den.')});
-}
+// Til værten: kopierer et færdigt spørgsmål til Claude om en køreplan eller en idé.
+const RAAD={huller:'Find hullerne',alternativer:'Foreslå alternativer'};
+const spoergClaude=(type,id,k)=>proev(async()=>{await gemAlt();const r=await fetch(`${ROD}api/raad/${type}/${id}/${k}`,{headers:{'x-idetavle-key':encodeURIComponent(kode)}}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Noget gik galt. Prøv igen.');await kopier(d.tekst,'Kopieret. Åbn Claude, sæt teksten ind, og send den.')});
 function raad(type,id){
-  const R=data.raad?.[`${type}_${id}`]||{},ud=el('div',null,'raad'),kn=el('div',null,'raekke'),C=data.claude;
-  for(const[k,n]of Object.entries(RAAD)){const v=iGang(R[k]),b=knap(v?'Claude tænker…':C.klar&&R[k]?.svar?n+' igen':n,()=>spoergClaude(type,id,k),'',`cl-${k}-${id}`);b.disabled=v;kn.append(b)}
-  ud.append(kn,el('p',C.klar?`Kun du kan se svaret. Brugt i denne måned: ${dollar(C.brugt)} af ${dollar(C.loft)}`:'Kopierer en færdig tekst, som du sætter ind hos Claude.','hint'));
-  for(const k in RAAD){const r=R[k];if(!r)continue;const sti=`raad/${type}/${id}/${k}`;
-    if(!iGang(r)&&(r.fejl||r.venter))ud.append(el('p',r.fejl||'Claude nåede ikke at svare. Prøv igen.','fejl'));
-    if(!r.svar)continue;
-    const d=el('details',null,'dom'),s=el('summary',k==='huller'?'Huller':'Alternativer');d.open=!lukket.has(sti);d.ontoggle=()=>{d.open?lukket.delete(sti):lukket.add(sti)};s.dataset.k='cs-'+k+id;d.append(s,...(k==='huller'?hulSvar(r.svar):altSvar(r.svar,type,id)),knap('Fjern svaret',()=>proev(()=>kald('DELETE',sti)),'let','cf-'+k+id));ud.append(d)}
-  if(Object.values(R).some(iGang)){clearTimeout(raadUr);raadUr=setTimeout(hent,5000)} // hvis beskeden om svaret ikke når frem
-  return ud;
-}
-function hulSvar(v){
-  const p=el('p');p.append(el('b',DOM[v.dom]+'. '),v.begrundelse);const l=el('ol');l.append(...v.huller.map(h=>{const x=el('li'),r=el('p');r.append(el('b','Rettelse: '),h.rettelse);x.append(el('b',h.titel),el('p',h.oejeblik),r);return x}));
-  const w=el('p');w.append(el('b','Det, der virker: '),v.virker);return[p,w,...(v.huller.length?[l]:[])];
-}
-function altSvar(v,type,id){
-  return[...v.alternativer.map((a,n)=>{
-    const x=el('section',null,'alt'),kn=el('div',null,'raekke'),h=el('h4',a.titel),S=type==='plan'?data.planer[id].segmenter:[],inde=S.some(s=>s.titel===a.titel),paa=Object.values(data.ideer).some(i=>i.titel===a.titel);h.append(...niv(a.niveau));x.append(h);
-    if(a.erstatter&&type==='plan')x.append(el('p','I stedet for: '+a.erstatter,'soft'));
-    for(const[f,navn_]of FELT)if(a[f]){const p=el('p');p.append(el('b',navn_+': '),a[f]);x.append(p)}
-    if(type==='plan'){const b=knap(inde?'Ligger i køreplanen':'Læg ind i køreplanen',()=>proev(async()=>{const fra=S.findIndex(s=>s.titel===a.erstatter),plads=fra<0?S.length:fra+1,sti=`planer/${id}/segmenter`;
-        await kald('POST',sti,{titel:a.titel,minutter:Math.max(0,a.minutter),niveau:a.niveau,note:[a.hvad,a.hvordan].filter(Boolean).join('\n\n'),plads});const s=data.planer[id].segmenter[plads];
-        toast(`"${a.titel}" ligger nu ${fra<0?'nederst':`efter "${a.erstatter}"`}.${data.planer[id].vis?' Aggo kan se den.':''}`,s&&(()=>proev(()=>kald('DELETE',`${sti}/${s.id}`))))}),'',`ca-${n}-${id}`);b.disabled=inde;kn.append(b)}
-    const g=knap(paa?'Ligger blandt idéerne':'Gem som idé',()=>proev(async()=>{const r=await kald('POST','ideer',{titel:a.titel,hvad:a.hvad,hvorfor:a.hvorfor,hvordan:a.hvordan,hvornaar:a.hvornaar,niveau:a.niveau,kilde:'claude',...(type==='ide'?{forael:id}:{})});
-      toast(`"${a.titel}" er gemt blandt idéerne, skjult for Aggo.`,()=>proev(()=>kald('DELETE','ideer/'+r.resultat.id)))}),'',`cg-${n}-${id}`);g.disabled=paa;kn.append(g);x.append(kn);return x}),
-    ...(v.valg?[(()=>{const p=el('p');p.append(el('b','Claudes valg: '),v.valg);return p})()]:[])];
+  const ud=el('div',null,'raad'),kn=el('div',null,'raekke');kn.append(...Object.entries(RAAD).map(([k,n])=>knap(n,()=>spoergClaude(type,id,k),'',`cl-${k}-${id}`)));
+  ud.append(kn,el('p','Kopierer en færdig tekst, som du sætter ind hos Claude.','hint'));return ud;
 }
 
 // Køreplanen

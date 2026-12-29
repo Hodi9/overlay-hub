@@ -6,7 +6,7 @@ import express from "express";
 import { createCounter } from "../_lib/channels.js";
 import { MAX_IDEAS, MAX_PLANS, MAX_SEGMENTS, MAX_SHELF, PLAN_KEY, cleanAnswer, cleanIdea, cleanPlan, cleanReaction, cleanReactions, cleanSegment, cleanSegments, cleanVerdict, dropInto, emptyState, guestCanSee, guestCanSeePlan, guestCanSeeShelved, has, importInto, isId, reorder, shelve, upgrade, viewFor } from "./state.js";
 
-import { KINDS, STALE, asText, createAdviser } from "./claude.js";
+import { KINDS, asText } from "./claude.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -59,8 +59,7 @@ function createStore(pool) {
 // The idea board and run of show. Hidden: only mounted at the secret address in IDETAVLE_PATH (see server.js).
 // Everyone with the address is the guest: sees the ideas that are shown to them, answers, and edits the plans.
 // The host logs in with IDETAVLE_PASSWORD. Without that variable nobody can be the host.
-export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVLE_PASSWORD || "", claude = { apiKey: process.env.ANTHROPIC_API_KEY, limit: Number(process.env.IDETAVLE_CLAUDE_LOFT) || 5 } } = {}) {
-  const adviser = createAdviser(claude);
+export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVLE_PASSWORD || "" } = {}) {
   const router = express.Router();
   const store = createStore(pool);
   const listeners = new Set();
@@ -90,14 +89,11 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
   const hostOnly = (req, _res, next) => next(req.isHost ? undefined : problem(401, "Log ind først."));
   const small = express.json({ limit: "64kb" });
 
-  const view = (state, req) => ({ ...viewFor(state, req.isHost), build: BUILD, ...(req.isHost ? { gemmes: Boolean(pool), claude: { klar: adviser.enabled, loft: adviser.limit, brugt: spent(state) } } : {}) });
-  const month = () => new Date().toISOString().slice(0, 7);
-  const spent = (state) => (state.forbrug.maaned === month() ? state.forbrug.brugt : 0);
-  const ping = () => { for (const listener of listeners) listener.write("data: ny\n\n"); };
+  const view = (state, req) => ({ ...viewFor(state, req.isHost), build: BUILD, ...(req.isHost ? { gemmes: Boolean(pool) } : {}) });
   // Saves, tells every open page that there is something new, and answers with what this visitor may see.
   const change = (fn) => async (req, res) => {
     const { state, result } = await store.change((draft) => fn(draft, req));
-    ping();
+    for (const listener of listeners) listener.write("data: ny\n\n");
     res.json({ ...view(state, req), ...(result ? { resultat: result } : {}) });
   };
 
@@ -234,42 +230,11 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
   // Shows everything that waits in the inbox in one go.
   router.post("/api/planer-vis", hostOnly, change((state) => { for (const [id, plan] of Object.entries(state.planer)) state.planer[id] = cleanPlan({ vis: true }, plan); }));
 
-  // Claude's advice on a plan or an idea (see claude.js). The answer is kept in the state, so it is there after a reload.
-  const target = (state, { type, id, slags }) => {
-    if (!KINDS.includes(slags) || !has({ plan: state.planer, ide: state.ideer }[type] || {}, id)) throw problem(404, "Den findes ikke længere.");
-    return `${type}_${id}`;
-  };
-  const settle = (state, reserved, price) => { if (state.forbrug.maaned === month()) state.forbrug.brugt = Math.max(0, state.forbrug.brugt - reserved + price); };
+  // A finished question for Claude about a plan or an idea (see claude.js), which the page copies.
   router.get("/api/raad/:type/:id/:slags", hostOnly, async (req, res) => {
     const state = await store.read(), { type, id, slags } = req.params;
-    target(state, req.params);
+    if (!KINDS.includes(slags) || !has({ plan: state.planer, ide: state.ideer }[type] || {}, id)) throw problem(404, "Den findes ikke længere.");
     res.json({ tekst: asText(state, type, id, slags) });
-  });
-  router.delete("/api/raad/:type/:id/:slags", hostOnly, change((state, req) => { delete state.raad[target(state, req.params)]?.[req.params.slags]; }));
-  router.post("/api/raad/:type/:id/:slags", hostOnly, async (req, res) => {
-    if (!adviser.enabled) throw problem(503, "ANTHROPIC_API_KEY er ikke sat på serveren.");
-    const { type, id, slags } = req.params, nr = crypto.randomUUID();
-    const { state, result: reserved } = await store.change((draft) => {
-      const key = target(draft, req.params), old = draft.raad[key]?.[slags];
-      if (old?.venter && Date.now() - old.tid < STALE) throw problem(409, "Claude er allerede i gang.");
-      const price = adviser.reserve(draft, type, id, slags);
-      if (spent(draft) + price > adviser.limit) throw problem(402, "Månedens loft for Claude er nået.");
-      draft.forbrug = { maaned: month(), brugt: spent(draft) + price };
-      for (const other of Object.keys(draft.raad)) { const [, kind, rest] = other.match(/^(plan|ide)_(.*)$/) || []; if (!has(kind === "plan" ? draft.planer : draft.ideer, rest)) delete draft.raad[other]; }
-      draft.raad[key] = { ...draft.raad[key], [slags]: { nr, tid: Date.now(), venter: true, svar: old?.svar || null } };
-      return price;
-    });
-    ping();
-    res.json(view(state, req));
-    // The page is told through the ping when the answer is here, so no request has to wait for it.
-    const outcome = await adviser.ask(state, type, id, slags).then(({ svar, pris }) => ({ svar, pris }), (error) => ({ fejl: error.shown ? error.message : "Noget gik galt. Prøv igen.", pris: error.pris ?? (error.gratis ? 0 : reserved) }));
-    await store.change((draft) => {
-      settle(draft, reserved, outcome.pris);
-      const entry = draft.raad[`${type}_${id}`]?.[slags];
-      if (entry?.nr !== nr) return; // removed or asked again meanwhile
-      draft.raad[`${type}_${id}`][slags] = { nr, tid: Date.now(), svar: outcome.svar || entry.svar, ...(outcome.fejl ? { fejl: outcome.fejl } : {}) };
-    }).catch((error) => console.error("idetavle, Claude:", error.message));
-    ping();
   });
 
   router.use("/api", (_req, _res, next) => next(problem(404, "Findes ikke.")));
