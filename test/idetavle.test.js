@@ -107,9 +107,9 @@ test("the single plan of the first version becomes the first plan", () => {
 
 test("importing twice changes nothing that is already there, and new ideas start hidden", () => {
   const state = emptyState();
-  assert.deepEqual(importInto(state, BOARD), { ideer: 2, holdninger: 2, svar: 0, planer: 1 });
+  assert.deepEqual(importInto(state, BOARD), { ideer: 2, holdninger: 2, svar: 0, planer: 1, niveauer: 0 });
   state.holdninger.vist.note = "rettet";
-  assert.deepEqual(importInto(state, BOARD), { ideer: 0, holdninger: 0, svar: 0, planer: 0 });
+  assert.deepEqual(importInto(state, BOARD), { ideer: 0, holdninger: 0, svar: 0, planer: 0, niveauer: 0 });
   assert.equal(state.holdninger.vist.note, "rettet");
   assert.equal(importInto(state, { ideer: [{ titel: "Ny" }, { hvad: "uden titel" }, null] }).ideer, 1);
   assert.equal(Object.keys(viewFor(state, false).ideer).join(), "vist");
@@ -155,5 +155,21 @@ test("the inbox takes plans, links segments to ideas by title, and a repeated ca
     await call("PATCH", `planer/${id}`, { dato: "2027-01-12", vis: true }, KEY);
     await call("POST", "indbakke", body);
     assert.equal((await plans()).length, 1, "also after it was moved to another day");
+  });
+});
+
+test("levels: filled in where missing, changed by the host, seen by both", async () => {
+  await withApp({ password: KEY }, async (call) => {
+    await call("POST", "import", BOARD, KEY);
+    await call("PATCH", "ideer/skjult", { niveau: "hard" }, KEY);
+    const filled = await call("POST", "import", { niveauer: { vist: "easy", skjult: "easy", findes_ikke: "easy", __proto__: "easy" } }, KEY);
+    assert.deepEqual([filled.json.resultat.niveauer, filled.json.ideer.vist.niveau, filled.json.ideer.skjult.niveau], [1, "easy", "hard"]);
+    assert.equal((await call("PATCH", "ideer/vist", { niveau: "medium" })).status, 401);
+    const change = async (niveau) => (await call("PATCH", "ideer/vist", { niveau }, KEY)).json.ideer.vist.niveau;
+    assert.deepEqual([await change("medium"), await change("x"), await change(undefined)], ["medium", "medium", "medium"]);
+    assert.equal((await call("GET", "state")).json.ideer.vist.niveau, "medium");
+    assert.equal(await change(""), "");
+    const id = (await call("POST", "planer", { titel: "Plan", niveau: "hard" })).json.resultat.id;
+    assert.equal((await call("PATCH", `planer/${id}`, { niveau: "" })).json.planer[id].niveau, "");
   });
 });

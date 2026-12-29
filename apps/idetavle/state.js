@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-// The idea board: ideas, the host's own verdicts, the streamer's answers, and and runs of show (plans) made of segments that can be put on a date.
+// The idea board: ideas, the host's own verdicts, the streamer's answers, and runs of show (plans) made of segments that can be put on a date.
 // Two kinds of visitors: the host (password) and the guest (only has the link). viewFor() decides what each one gets.
 export const FIELDS = ["hvad", "hvorfor", "hvordan", "hvornaar"];
 export const VERDICTS = ["koer", "ret", "drop"];
@@ -13,6 +13,7 @@ export const MAX_PER_DROP = 40; // ideas, and plans, in one call to the inbox
 export const MAX_INBOX = 100; // ideas from the inbox that the host has not dealt with yet
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const level = (value, fallback = "") => (value === "" || LEVELS.includes(value) ? value : fallback);
 export const isId = (value) => typeof value === "string" && ID_RE.test(value);
 export const has = (object, id) => isId(id) && Object.hasOwn(object, id);
 const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -53,6 +54,7 @@ export function cleanIdea(input, existing = {}) {
   idea.kilde = ["dig", "claude"].includes(input?.kilde) ? input.kilde : existing.kilde || "dig";
   idea.forael = isId(input?.forael) ? input.forael : existing.forael || "";
   idea.nr = Number.isFinite(input?.nr) ? input.nr : existing.nr ?? Date.now();
+  idea.niveau = level(input?.niveau, existing.niveau);
   if (existing.indbakke) idea.indbakke = true; // came in through the inbox
   idea.vis = typeof input?.vis === "boolean" ? input.vis : existing.vis ?? false;
   idea.gaest = input?.gaest === undefined ? existing.gaest || null : cleanGuestText(input.gaest);
@@ -98,7 +100,7 @@ export function cleanPlan(input, existing = {}) {
     note: text(input?.note, 4000, existing.note || ""),
     start: typeof input?.start === "string" && /^(([01]\d|2[0-3]):[0-5]\d)?$/.test(input.start) ? input.start : existing.start || "",
     dato: typeof input?.dato === "string" && (input.dato === "" || isDate(input.dato)) ? input.dato : existing.dato || "",
-    niveau: LEVELS.includes(input?.niveau) ? input.niveau : existing.niveau || "",
+    niveau: level(input?.niveau, existing.niveau),
     nr: existing.nr ?? (Number.isFinite(input?.nr) ? input.nr : Date.now()),
     vis: typeof input?.vis === "boolean" ? input.vis : existing.vis ?? false,
     segmenter: existing.segmenter || []
@@ -124,9 +126,9 @@ export function reorder(segments, ids) {
 }
 
 // Adds what is not there yet. Nothing that is already on the board is changed, so the same file can be read in twice.
-// Accepts an export, or just { ideer: [ { titel, hvad, … } ] }.
+// Accepts an export, or just { ideer: [ { titel, hvad, … } ] }. { niveauer: { id: "easy" } } fills in levels that are missing.
 export function importInto(state, input) {
-  const count = { ideer: 0, holdninger: 0, svar: 0, planer: 0 };
+  const count = { ideer: 0, holdninger: 0, svar: 0, planer: 0, niveauer: 0 };
   const ideas = Array.isArray(input?.ideer) ? input.ideer.map((idea) => [idea?.id, idea]) : Object.entries(isObject(input?.ideer) ? input.ideer : {});
   let nr = Date.now();
   for (const [rawId, raw] of ideas) {
@@ -143,6 +145,11 @@ export function importInto(state, input) {
       state[key][id] = clean(raw);
       count[key] += 1;
     }
+  }
+  for (const [id, value] of Object.entries(isObject(input?.niveauer) ? input.niveauer : {})) {
+    if (!has(state.ideer, id) || state.ideer[id].niveau || !LEVELS.includes(value)) continue;
+    state.ideer[id].niveau = value;
+    count.niveauer += 1;
   }
   if (!state.regler) state.regler = text(input?.regler, 20000);
   const plans = isObject(input?.planer) ? input.planer : isObject(input?.plan) ? upgrade({ plan: input.plan }).planer : {};
@@ -163,8 +170,8 @@ const waiting = (state, id) => state.ideer[id].indbakke && !state.ideer[id].vis 
 export function dropInto(state, input) {
   const list = (value) => (Array.isArray(value) ? value : []).slice(0, MAX_PER_DROP);
   const ideas = list(input?.ideer).map((raw) => {
-    const { titel, hvad, hvorfor, hvordan, hvornaar, moenster, links, forael } = raw || {};
-    return cleanIdea({ titel, hvad, hvorfor, hvordan, hvornaar, moenster, links, forael }, { kilde: "claude", vis: false, indbakke: true });
+    const { titel, hvad, hvorfor, hvordan, hvornaar, moenster, links, forael, niveau } = raw || {};
+    return cleanIdea({ titel, hvad, hvorfor, hvordan, hvornaar, moenster, links, forael, niveau }, { kilde: "claude", vis: false, indbakke: true });
   }).filter((idea) => idea && idea.hvad);
   const plans = list(input?.planer).map((raw) => {
     const { titel, note, start, dato, niveau, segmenter } = raw || {};
@@ -206,7 +213,7 @@ function guestView(state) {
   for (const id of Object.keys(state.ideer)) {
     if (!guestCanSee(state, id)) continue;
     const idea = state.ideer[id], shown = idea.gaest || idea;
-    ideer[id] = { titel: shown.titel, hilsen: idea.gaest?.hilsen || "", ...Object.fromEntries(FIELDS.map((key) => [key, shown[key]])), links: idea.links.filter(guestLink), nr: idea.nr };
+    ideer[id] = { titel: shown.titel, hilsen: idea.gaest?.hilsen || "", ...Object.fromEntries(FIELDS.map((key) => [key, shown[key]])), links: idea.links.filter(guestLink), niveau: idea.niveau || "", nr: idea.nr };
     if (has(state.svar, id)) svar[id] = { svar: state.svar[id].svar, kommentar: state.svar[id].kommentar };
   }
   const planer = {};
