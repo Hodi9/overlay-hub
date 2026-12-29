@@ -226,3 +226,30 @@ test("a segment can be taken out and put into another plan, with its answer, and
     assert.deepEqual((await call("DELETE", `hylde/${h.id}`, undefined, KEY)).json.hylde, []);
   });
 });
+
+test("the pipeline: a draft is hidden, moving on shows it, and the date and the status agree", async () => {
+  await withApp({ password: KEY }, async (call) => {
+    const id = (await call("POST", "planer", { titel: "Ny", segmenter: [{ titel: "A" }] }, KEY)).json.resultat.id;
+    const patch = async (body, key = KEY) => { const r = await call("PATCH", `planer/${id}`, body, key); const p = r.json.planer?.[id]; return r.status === 200 ? [p.status, p.vis, p.dato] : r.status; };
+    assert.deepEqual((await call("GET", "state")).json.planer, {}, "a new plan of the host starts hidden");
+    assert.deepEqual(await patch({ dato: "2027-01-05" }), ["ide", false, "2027-01-05"], "a day alone does not show it");
+    assert.deepEqual(await patch({ status: "vurdering" }), ["vurdering", true, "2027-01-05"], "a suggested day is kept");
+    assert.deepEqual(await patch({ dato: "2027-01-06" }, null), ["vurdering", undefined, "2027-01-06"]);
+    assert.deepEqual(await patch({ dato: "" }), ["vurdering", true, ""]);
+    assert.equal(await patch({ status: "planlagt" }), 400);
+    assert.deepEqual(await patch({ status: "klar" }, null), ["klar", undefined, ""]);
+    assert.deepEqual(await patch({ dato: "2027-01-07" }, null), ["planlagt", undefined, "2027-01-07"], "getting a day plans it");
+    assert.deepEqual(await patch({ dato: "" }), ["klar", true, ""], "and losing it does the opposite");
+    assert.deepEqual(await patch({ status: "streamet", dato: "2027-01-07" }), ["streamet", true, "2027-01-07"]);
+    assert.deepEqual(await patch({ status: "ide" }, null), ["ide", undefined, "2027-01-07"], "the guest cannot hide a plan");
+    assert.deepEqual(await patch({ status: "ide" }), ["ide", false, "2027-01-07"]);
+    await call("POST", "planer-vis", {}, KEY);
+    assert.equal((await call("GET", "state")).json.planer[id].status, "vurdering");
+    const own = (await call("POST", "planer", { titel: "Aggos egen" })).json.resultat.id;
+    assert.equal((await call("PATCH", `planer/${own}`, { status: "vurdering" })).json.planer[own].status, "vurdering");
+    assert.equal((await call("PATCH", `planer/${own}`, { status: "ide" }, KEY)).json.planer[own].vis, true, "the guest's own draft is not hidden from the guest");
+  });
+  const old = (vis, dato) => ({ titel: "x", vis, dato, segmenter: [] });
+  const { planer } = upgrade({ ...emptyState(), planer: { a: old(false, "2027-01-05"), b: old(true, ""), c: old(true, "2027-01-05") } });
+  assert.deepEqual(Object.values(planer).map((plan) => [plan.status, plan.vis]), [["ide", false], ["vurdering", true], ["planlagt", true]]);
+});

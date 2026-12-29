@@ -10,6 +10,8 @@ export const MAX_SEGMENTS = 60; // per plan
 export const MAX_PLANS = 300;
 export const MAX_SHELF = 100;
 export const LEVELS = ["easy", "medium", "hard"];
+// The pipeline. "ide" is a draft; a plan that is hidden from the guest is always a draft, so nothing else can be hidden.
+export const STATUSES = ["ide", "vurdering", "klar", "planlagt", "streamet"];
 export const MAX_PER_DROP = 40; // ideas, and plans, in one call to the inbox
 export const MAX_INBOX = 100; // ideas from the inbox that the host has not dealt with yet
 
@@ -23,10 +25,13 @@ const line = (value, max, fallback = "") => (typeof value === "string" ? text(va
 
 export const emptyState = () => ({ ideer: {}, holdninger: {}, svar: {}, regler: "", planer: {}, hylde: [] });
 
+// A plan from before the pipeline: hidden is a draft, shown is up for judgement or, with a date, planned.
+const firstStatus = ({ vis, dato }) => (!vis ? "ide" : dato ? "planlagt" : "vurdering");
+
 // The first version had one plan without a date. It keeps a fixed id, so reading twice gives the same plan.
 export function upgrade(state) {
   const { plan, ...rest } = state;
-  if (rest.planer) return { ...rest, hylde: rest.hylde || [] };
+  if (rest.planer) return { ...rest, hylde: rest.hylde || [], planer: Object.fromEntries(Object.entries(rest.planer).map(([id, p]) => [id, p.status ? p : { ...p, status: firstStatus(p) }])) };
   const used = plan && (plan.titel || plan.start || plan.segmenter?.length);
   return { ...rest, hylde: [], planer: used ? { foerste: { ...cleanPlan(plan, { vis: true, nr: 0 }), segmenter: plan.segmenter } } : {} };
 }
@@ -120,6 +125,14 @@ export function cleanPlan(input, existing = {}) {
     segmenter: existing.segmenter || [],
     reaktioner: existing.reaktioner || {}
   };
+  plan.status = STATUSES.includes(input?.status) ? input.status : existing.status || firstStatus(plan);
+  if (input?.status === undefined && existing.status) {
+    if (plan.vis && !existing.vis && plan.status === "ide") plan.status = "vurdering"; // just shown to the guest
+    else if (plan.dato && !existing.dato && plan.status !== "streamet") plan.status = "planlagt"; // just got a day
+  }
+  if (!plan.vis) plan.status = "ide";
+  else if (plan.status === "planlagt" && !plan.dato) plan.status = "klar"; // planned needs a day
+  if (existing.gaest || input?.gaest === true) plan.gaest = true; // made by the guest, who can see it as a draft too
   if (existing.indbakke) plan.indbakke = existing.indbakke;
   return plan;
 }
@@ -252,8 +265,8 @@ function guestView(state) {
   const planer = {};
   for (const id of Object.keys(state.planer)) {
     if (!guestCanSeePlan(state, id)) continue;
-    const { titel, note, start, dato, niveau, nr, segmenter, reaktioner = {} } = state.planer[id];
-    planer[id] = { titel, note, start, dato, niveau, nr, reaktioner, segmenter: segmenter.map((segment) => ({ ...segment, ide: has(ideer, segment.ide) ? segment.ide : "" })) };
+    const { titel, note, start, dato, niveau, nr, status, segmenter, reaktioner = {} } = state.planer[id];
+    planer[id] = { titel, note, start, dato, niveau, nr, status, reaktioner, segmenter: segmenter.map((segment) => ({ ...segment, ide: has(ideer, segment.ide) ? segment.ide : "" })) };
   }
   const hylde = state.hylde.filter(guestCanSeeShelved).map(({ id, titel, minutter, note, under, niveau, ide, fra }) => ({ id, titel, minutter, note, under, niveau, fra, ide: has(ideer, ide) ? ide : "" }));
   return { rolle: "gaest", ideer, svar, planer, hylde };
