@@ -34,6 +34,7 @@ import { createGtaIrlApp } from "./apps/gtairl/app.js";
 import { createMoonTvApp } from "./apps/moontv/app.js";
 import { createKcalApp } from "./apps/kcal/app.js";
 import { createCasinoApp } from "./apps/casino/app.js";
+import { createIdeaBoardApp } from "./apps/idetavle/app.js";
 import { injectHomeCard } from "./apps/walk/homeCard.js";
 import { collapseLeadingSlashes } from "./collapseLeadingSlashes.js";
 import { createChannelRegistry, createChannelsRouter, createTenantDispatcher } from "./apps/_lib/channels.js";
@@ -265,6 +266,12 @@ if (walkPath) {
     });
   }
 } else if (process.env.WALK_PATH) console.warn("walk: WALK_PATH must be 3+ letters/digits/-/_ and not the name of another page — overlay not mounted.");
+
+// Idea board and run of show (apps/idetavle), shared by sending the address. The address is the only thing between the
+// board and everybody else, so a short one is refused, and it is never written to the log.
+const ideaBoardPath = walkMountPath(process.env.IDETAVLE_PATH, [...OVERLAY_PREFIXES, "/api", "/health"]);
+if (ideaBoardPath && ideaBoardPath.length > 12) app.use(ideaBoardPath, createIdeaBoardApp({ pool }));
+else if (process.env.IDETAVLE_PATH) console.warn("idetavle: IDETAVLE_PATH must be 12+ letters/digits/-/_ — board not mounted.");
 
 app.get("/arkiv/", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 app.use(express.static(path.join(__dirname, "public")));

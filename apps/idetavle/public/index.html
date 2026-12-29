@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="da"><head><meta charset="utf-8">
+<title>Aggos idétavle</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191919);--ink:light-dark(#24231f,#ebeae6);--soft:light-dark(#6a6862,#a9a7a0);--line:light-dark(#dddbd5,#3b3a37);--fill:light-dark(#f5f4f1,#242422);--sel:light-dark(#e9e7e2,#343330);--ko:light-dark(#2f6b4a,#8fcfab);--re:light-dark(#855a12,#e2bd76);--dr:light-dark(#a03d3d,#eda3a0)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Familjen Grotesk",system-ui,sans-serif}
+h1,h2,h3,p,ol{margin:0;padding:0}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:6px 14px;font-weight:600}
+button:hover:not(:disabled){background:var(--sel)}
+button:disabled{opacity:.5;cursor:default}
+button.hoved,button[aria-pressed=true].valg{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.let{border:0;background:none;padding:6px 0;font-weight:500;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+textarea,input{width:100%;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:9px 12px;min-height:44px;resize:vertical}
+label{display:block;font-weight:600;margin:14px 0 6px}
+a{color:inherit;text-underline-offset:3px}
+.in{max-width:1440px;margin:auto;padding-inline:max(16px,3vw)}
+.raekke{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:24px 18px}
+h1{font-size:32px;line-height:1.1}
+h2{font-size:22px;line-height:1.2}
+#tael,.soft{color:var(--soft)}
+.banner{background:var(--fill);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:16px}
+#faner{display:none}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:start;padding-bottom:40px}
+#koereplan{position:sticky;top:0;max-height:100vh;overflow-y:auto;padding-block:4px 20px}
+#filtre{display:flex;flex-wrap:wrap;gap:2px 20px;border-bottom:1px solid var(--line);margin-top:6px}
+#filtre button{border:0;border-radius:0;background:none;padding:6px 0;font-weight:500;color:var(--soft);border-bottom:2px solid transparent;margin-bottom:-1px}
+#filtre [aria-pressed=true]{color:var(--ink);font-weight:600;border-color:var(--ink)}
+.ide{border-bottom:1px solid var(--line)}
+.ide>h3{font-size:inherit;font-weight:inherit}
+.ide .top{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:12px 8px;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.ide .top:hover{background:var(--fill)}
+.ide small{display:flex;flex-wrap:wrap;gap:0 14px;font-size:14px;font-weight:500;margin-top:2px;color:var(--soft)}
+.ide.aaben .top{font-size:22px;padding-top:18px}
+.krop{padding:0 8px 22px}
+.krop p{white-space:pre-line;max-width:66ch;overflow-wrap:anywhere}
+.krop h4{font-size:16px;margin:14px 0 0}
+.krop .hilsen{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.dom{background:var(--fill);border-radius:12px;padding:16px;margin:20px 0 14px}
+.dom h4{margin:0 0 8px;font-size:17px}
+.dom .valgene{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-bottom:10px}
+.status{min-height:24px;font-size:15px;color:var(--soft)}
+.koer,.godkendt{color:var(--ko)!important}.ret{color:var(--re)!important}.drop,.afvist{color:var(--dr)!important}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;padding-block:8px}
+.planhoved{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:12px;margin:2px 0 14px}
+.planhoved label{margin-top:8px;font-size:15px;font-weight:500;color:var(--soft)}
+#segmenter{list-style:none;display:grid;gap:8px;margin-bottom:12px}
+.seg{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:start;background:var(--fill);border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 0;transition:transform .15s}
+.seg.traekkes{transition:none;z-index:2;position:relative;background:var(--sel);box-shadow:0 10px 26px -10px #0009}
+.greb{border:0;background:none;padding:0;width:44px;min-height:44px;cursor:grab;touch-action:none;color:var(--soft);font-size:20px;line-height:1}
+.traekkes .greb{cursor:grabbing}
+.seg .txt{border:0;background:none;text-align:left;padding:4px 6px;font-weight:400;width:100%}
+.seg .txt b{display:block;font-weight:600;overflow-wrap:anywhere}
+.seg .txt span{display:block;color:var(--soft);font-size:15px;white-space:pre-line;overflow-wrap:anywhere}
+.seg .pile{display:flex}
+.seg .pile button{border:0;background:none;width:40px;padding:0;font-size:18px}
+#tomplan{border:1px dashed var(--line);border-radius:10px;padding:18px;color:var(--soft);margin-bottom:12px}
+#ialt{font-weight:600;margin-top:12px}
+footer{border-top:1px solid var(--line);padding-block:12px 40px}
+dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);width:min(640px,calc(100vw - 24px));padding:22px;max-height:92vh}
+dialog::backdrop{background:#0009}
+dialog .raekke{margin-top:18px}
+.fejl{color:var(--dr);font-weight:500;margin-top:10px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 18px;display:flex;gap:14px;align-items:center;width:max-content;max-width:calc(100vw - 24px);z-index:5}
+#toast button{background:none;border-color:currentColor}
+@media(max-width:820px){
+#faner{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:sticky;top:0;background:var(--bg);padding-block:8px;z-index:3;margin-bottom:12px}
+main{display:block}#koereplan{position:static;max-height:none;overflow:visible}
+main[data-fane=ideer] #koereplan,main[data-fane=plan] #katalog{display:none}
+}
+@media(prefers-reduced-motion:reduce){.seg{transition:none}}
+</style></head><body>
+<div class="in">
+<header><div><h1>Aggos idétavle</h1><p id="tael" role="status">Henter idéerne…</p></div>
+<div class="raekke vaert" hidden><button id="ny">Skriv en idé</button><button id="link" class="hoved">Kopiér link til Aggo</button></div></header>
+<p id="besked" class="banner" role="alert" hidden></p>
+<div id="proeve" class="banner raekke" hidden><span>Du ser tavlen, som Aggo ser den.</span><button id="proeveslut">Tilbage til din egen</button></div>
+<div id="faner" role="group" aria-label="Vis"><button class="valg" data-f="ideer">Idéer</button><button class="valg" data-f="plan">Køreplan</button></div>
+<main id="main" data-fane="ideer">
+<section id="katalog" aria-labelledby="h-i"><h2 id="h-i">Idéer</h2><div id="filtre" role="group" aria-label="Vis idéer"></div><div id="liste"></div></section>
+<section id="koereplan" aria-labelledby="h-p"><h2 id="h-p">Køreplan</h2>
+<div class="planhoved"><div><label for="p_titel">Stream</label><input id="p_titel" maxlength="120" placeholder="Fx lørdagsstream"></div><div><label for="p_start">Starter kl.</label><input id="p_start" type="time"></div></div>
+<p id="tomplan" hidden>Køreplanen er tom. Lav et segment her, eller åbn en idé, og tryk Læg i køreplanen.</p>
+<ol id="segmenter"></ol><button id="nyseg">Nyt segment</button><p id="ialt"></p></section>
+</main>
+<footer class="raekke"><button class="let" id="login">Log ind som tilrettelægger</button><span class="raekke vaert" hidden><button class="let" id="somaggo">Se som Aggo</button><button class="let" id="hentind">Hent idéer ind</button><button class="let" id="kopi">Gem en kopi</button><button class="let" id="logud">Log ud</button></span></footer>
+</div>
+
+<dialog id="d_login" aria-labelledby="lt"><form><h2 id="lt">Log ind</h2><label for="kode">Adgangskode</label><input id="kode" type="password" autocomplete="current-password" required><p class="fejl" role="alert" hidden></p><div class="raekke"><button class="hoved">Log ind</button><button type="button" class="luk">Annullér</button></div></form></dialog>
+<dialog id="d_seg" aria-labelledby="st"><form><h2 id="st">Nyt segment</h2><label for="s_titel">Hvad sker der?</label><input id="s_titel" required maxlength="200"><label for="s_min">Minutter</label><input id="s_min" type="number" inputmode="numeric" min="0" max="1440"><label for="s_note">Noter</label><textarea id="s_note" rows="4" maxlength="2000"></textarea><p class="fejl" role="alert" hidden></p><div class="raekke"><button class="hoved">Gem segment</button><button type="button" class="luk">Annullér</button><button type="button" id="s_slet">Fjern segment</button></div></form></dialog>
+<dialog id="d_ide" aria-labelledby="it"><form><h2 id="it"></h2><p id="i_hint" class="soft" hidden>Aggo ser den her tekst i stedet for idéens egen. Slet titlen for at bruge idéens egen tekst igen.</p>
+<div id="i_hilsenfelt"><label for="i_hilsen">Besked til Aggo (valgfri)</label><textarea id="i_hilsen" rows="2" maxlength="1000"></textarea></div>
+<label for="i_titel">Titel</label><input id="i_titel" maxlength="200"><label for="i_hvad">Hvad</label><textarea id="i_hvad" rows="2"></textarea><label for="i_hvorfor">Hvorfor</label><textarea id="i_hvorfor" rows="3"></textarea><label for="i_hvordan">Hvordan</label><textarea id="i_hvordan" rows="5"></textarea><label for="i_hvornaar">Hvornår</label><textarea id="i_hvornaar" rows="2"></textarea>
+<p class="fejl" role="alert" hidden></p><div class="raekke"><button class="hoved">Gem</button><button type="button" class="luk">Annullér</button></div></form></dialog>
+<dialog id="d_ind" aria-labelledby="nt"><form><h2 id="nt">Hent idéer ind</h2><p class="soft">Vælg en fil, eller indsæt svaret fra Claude. Det, der allerede ligger på tavlen, bliver ikke ændret. Nye idéer er skjult for Aggo, til du viser dem.</p><label for="n_fil">Fil</label><input id="n_fil" type="file" accept=".json,application/json"><label for="n_tekst">Eller indsæt tekst</label><textarea id="n_tekst" rows="6"></textarea><p class="fejl" role="alert" hidden></p><div class="raekke"><button class="hoved">Hent ind</button><button type="button" class="luk">Annullér</button></div></form></dialog>
+<div id="toast" role="status" hidden><span></span><button hidden>Fortryd</button></div>
+
+<script>{
+const $=i=>document.getElementById(i),FELT=[['hvad','Hvad'],['hvorfor','Hvorfor'],['hvordan','Hvordan'],['hvornaar','Hvornår']];
+const DOM={koer:'Kør den',ret:'Ret den',drop:'Drop den'},SVAR={godkendt:'Godkendt',afvist:'Afvist'};
+const ROD=location.pathname.replace(/\/?$/,'/'),LAGER='idetavle-kode';
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const knap=(t,f,cls,k)=>{const b=el('button',t,cls);b.type='button';b.onclick=f;if(k)b.dataset.k=k;return b};
+const lager={hent(){try{return localStorage.getItem(LAGER)||''}catch{return ''}},gem(v){try{v?localStorage.setItem(LAGER,v):localStorage.removeItem(LAGER)}catch{}}};
+let kode=lager.hent(),somGaest=false,data=null,aaben=null,filter='alle',tTimer=0,nr=0,vist=0,venter=false,ned=false,traek=null;
+const vaert=()=>data?.rolle==='vaert';
+
+// Forbindelsen til serveren. Et svar bruges kun, hvis der ikke allerede er vist et nyere.
+async function kald(metode,sti,krop){
+  const n=++nr,h={};if(kode&&!somGaest)h['x-idetavle-key']=encodeURIComponent(kode);if(krop!==undefined)h['Content-Type']='application/json';
+  let r;try{r=await fetch(ROD+'api/'+sti,{method:metode,headers:h,body:krop===undefined?undefined:JSON.stringify(krop)})}catch{throw new Error('Der er ingen forbindelse lige nu.')}
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(d.error||'Noget gik galt. Prøv igen.'),{status:r.status});
+  if(n>vist){vist=n;data=d;tegn()}return d;
+}
+async function hent(){
+  try{await kald('GET','state');besked(vaert()&&data.gemmes===false?'Serveren har ingen database, så alt på tavlen forsvinder ved næste genstart.':'')}
+  catch(e){if(e.status===401&&kode){kode='';lager.gem('');toast('Du er logget ud. Log ind igen.');return hent()}besked(e.message);if(!data)$('tael').textContent='Idéerne kan ikke hentes'}
+}
+const proev=async f=>{try{return await f()}catch(e){toast(e.message)}};
+function besked(t){$('besked').textContent=t||'';$('besked').hidden=!t}
+function toast(txt,fortryd){clearTimeout(tTimer);const t=$('toast'),b=t.lastElementChild;t.firstElementChild.textContent=txt;b.hidden=!fortryd;b.onclick=()=>{t.hidden=true;fortryd()};t.hidden=false;tTimer=setTimeout(()=>t.hidden=true,fortryd?9000:3500)}
+async function kopier(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch{toast('Browseren tillod ikke at kopiere')}}
+
+// Bedømmelser: værten skriver i holdninger, Aggo i svar. Det, der ikke er gemt endnu, ligger i kladder.
+const kladder=new Map(),timere=new Map(),koe=new Map();
+const samling=()=>vaert()?'holdninger':'svar',valgfelt=()=>vaert()?'dom':'svar',tekstfelt=()=>vaert()?'note':'kommentar';
+const min=id=>({...data[samling()][id],...kladder.get(id)});
+const svaret=(v,a,b)=>!!(v&&(v[a]||(v[b]||'').trim()));
+const mit=id=>svaret(min(id),valgfelt(),tekstfelt());
+const status=(id,t)=>{const s=document.querySelector(`[data-status="${CSS.escape(id)}"]`);if(s)s.textContent=t};
+function ret(id,ny,straks){kladder.set(id,{...kladder.get(id),...ny});status(id,'Gemmer…');clearTimeout(timere.get(id));if(straks)gem(id);else timere.set(id,setTimeout(()=>gem(id),700))}
+function gem(id){
+  clearTimeout(timere.get(id));if(!kladder.has(id))return koe.get(id);const sti=samling()+'/'+encodeURIComponent(id);
+  const p=(koe.get(id)||Promise.resolve()).then(async()=>{const k=kladder.get(id);if(!k)return;
+    try{const d=await kald('PUT',sti,k);if(kladder.get(id)===k){kladder.delete(id);if(data===d)tegn();status(id,'Gemt')}}
+    catch(e){status(id,e.message+' Teksten står her endnu.');if(e.status!==404&&e.status!==401)timere.set(id,setTimeout(()=>gem(id),8000))}});
+  koe.set(id,p);return p;
+}
+const gemAlt=()=>Promise.all([...kladder.keys()].map(gem));
+addEventListener('visibilitychange',()=>{if(document.hidden)gemAlt();else hent()});
+addEventListener('beforeunload',e=>{if(kladder.size){gemAlt();e.preventDefault()}});
+
+// Idéerne
+const alle=()=>Object.entries(data.ideer).map(([id,i])=>({id,...i})).sort((a,b)=>a.nr-b.nr);
+const FILTRE=()=>vaert()?[['alle','Alle',()=>true],['mangler','Ikke bedømt',i=>!mit(i.id)],['bedoemt','Bedømt',i=>mit(i.id)],['aggo','Aggo har svaret',i=>svaret(data.svar[i.id],'svar','kommentar')],['skjult','Skjult for Aggo',i=>!i.vis]]
+  :[['alle','Alle',()=>true],['mangler','Mangler dit svar',i=>!mit(i.id)],['bedoemt','Besvaret',i=>mit(i.id)]];
+function tegnIdeer(){
+  const a=alle(),F=FILTRE();if(!F.some(f=>f[0]===filter))filter='alle';
+  const m=a.filter(F[1][2]).length;$('tael').textContent=!a.length?'Der er ingen idéer på tavlen endnu':m?`${m} af ${a.length} idéer ${vaert()?'venter på din bedømmelse':'mangler dit svar'}`:'Alle idéer er besvaret';
+  $('filtre').replaceChildren(...F.map(([k,n,f])=>{const b=knap(`${n} (${a.filter(f).length})`,()=>{filter=k;tegn()},'','f-'+k);b.setAttribute('aria-pressed',filter===k);return b}));
+  // Den åbne idé bliver stående, selv om et svar flytter den ud af filteret.
+  const v=a.filter(i=>F.find(f=>f[0]===filter)[2](i)||i.id===aaben),l=$('liste');l.replaceChildren(...v.map(ide));
+  if(!v.length)l.append(el('p',filter==='mangler'?'Alt er besvaret.':'Der er ingen idéer her.','soft'));
+}
+function ide(i){
+  const o=i.id===aaben,r=el('article',null,'ide'+(o?' aaben':'')),h=el('h3'),b=knap(i.titel,()=>{const luk=aaben===i.id;if(aaben)gem(aaben);aaben=luk?null:i.id;tegn();if(!luk)document.querySelector('.ide.aaben')?.scrollIntoView({block:'nearest'})},'top','i-'+i.id);
+  b.setAttribute('aria-expanded',o);const s=el('small'),v=min(i.id),A=vaert()&&data.svar[i.id];
+  if(vaert()){if(DOM[v.dom])s.append(el('span',DOM[v.dom],v.dom));else if(mit(i.id))s.append(el('span','Kommenteret'))}
+  else if(SVAR[v.svar])s.append(el('span',SVAR[v.svar],v.svar));else if(mit(i.id))s.append(el('span','Kommenteret'));
+  if(A&&svaret(A,'svar','kommentar'))s.append(el('span',A.svar?'Aggo: '+SVAR[A.svar].toLowerCase():'Aggo har kommenteret',A.svar));
+  if(vaert()&&!i.vis)s.append(el('span','Skjult for Aggo'));
+  if(data.plan.segmenter.some(x=>x.ide===i.id))s.append(el('span','I køreplanen'));
+  if(s.children.length)b.append(s);h.append(b);r.append(h);if(o)r.append(krop(i));return r;
+}
+const ens=(a,b)=>{const f=x=>(x||'').replace(/[.…\s]+$/,'').toLowerCase();return f(a)===f(b)};
+function krop(i){
+  const k=el('div',null,'krop'),v=min(i.id),kan=!somGaest;
+  if(i.hilsen)k.append(el('p',i.hilsen,'hilsen'));
+  if(vaert()&&i.forael&&data.ideer[i.forael])k.append(el('p',`Alternativ til "${data.ideer[i.forael].titel}"`,'soft'));
+  if(i.hvad&&!ens(i.hvad,i.titel))k.append(el('p',i.hvad));
+  for(const[f,n]of FELT.slice(1))if(i[f])k.append(el('h4',n),el('p',i[f]));
+  if(i.moenster||i.links.length){const d=el('details');d.append(el('summary',i.moenster?'Mønster og kilder':'Kilder'));if(i.moenster)d.append(el('p',i.moenster));for(const x of i.links){const p=el('p'),a=el('a',x.t);a.href=x.u;a.target='_blank';a.rel='noopener noreferrer';p.append(a);d.append(p)}k.append(d)}
+  const d=el('section',null,'dom');d.append(el('h4',vaert()?'Din bedømmelse (kun du kan se den)':'Hvad siger du, Aggo?'));
+  const g=el('div',null,'valgene');for(const[x,n]of Object.entries(vaert()?DOM:{godkendt:'Godkend',afvist:'Afvis'})){const b=knap(n,()=>{ret(i.id,{[valgfelt()]:min(i.id)[valgfelt()]===x?null:x},true);tegn()},'valg',`v-${x}-${i.id}`);b.setAttribute('aria-pressed',v[valgfelt()]===x);b.disabled=!kan;g.append(b)}
+  const t=el('textarea');t.rows=3;t.maxLength=4000;t.placeholder='Skriv en kommentar';t.setAttribute('aria-label','Kommentar');t.value=v[tekstfelt()]||'';t.disabled=!kan;t.dataset.k='t-'+i.id;t.oninput=()=>ret(i.id,{[tekstfelt()]:t.value});t.onblur=()=>gem(i.id);
+  const s=el('p',kladder.has(i.id)?'Gemmer…':mit(i.id)?'Gemt':'','status');s.dataset.status=i.id;s.setAttribute('role','status');d.append(g,t,s);k.append(d);
+  if(vaert()){const A=data.svar[i.id];if(svaret(A,'svar','kommentar')){const x=el('section',null,'dom');x.append(el('h4','Aggos svar'));if(A.svar)x.append(el('p',SVAR[A.svar],A.svar));if(A.kommentar)x.append(el('p',A.kommentar));k.append(x)}}
+  const kn=el('div',null,'raekke');
+  const p=knap('Læg i køreplanen',()=>proev(async()=>{await kald('POST','plan/segmenter',{titel:(i.gaest||i).titel,minutter:60,ide:i.id});toast('Idéen ligger nederst i køreplanen')}),'','p-'+i.id);p.disabled=!kan||(vaert()&&!i.vis);kn.append(p);
+  if(vaert()){
+    kn.append(knap(i.vis?'Skjul for Aggo':'Vis til Aggo',()=>proev(()=>kald('PATCH','ideer/'+i.id,{vis:!i.vis})),'','s-'+i.id));
+    const m=el('div',null,'raekke');
+    m.append(knap('Redigér',()=>aabnIde(i.id),'let'),knap(i.gaest?'Ret teksten til Aggo':'Skriv en anden tekst til Aggo',()=>aabnIde(i.id,true),'let'),knap('Kopiér til Notion',()=>kopier(notion(i),'Kopieret. Sæt den ind i Notion.'),'let'),knap('Bed Claude om alternativer',()=>kopier(prompt(i),'Kopieret. Sæt teksten ind hos Claude, og hent svaret ind nederst på siden.'),'let'),knap('Slet',()=>slet(i),'let'));
+    k.append(kn,m);
+  }else k.append(kn);
+  return k;
+}
+const slet=i=>proev(async()=>{const id=i.id;await gem(id);await kald('DELETE','ideer/'+id);toast('Idéen er slettet',()=>proev(()=>kald('POST','import',{ideer:[i]})))});
+const felter=i=>FELT.filter(([f])=>i[f]).map(([f,n])=>`## ${n}\n\n${i[f]}`).join('\n\n');
+function notion(i){const v=min(i.id),A=data.svar[i.id],l=[];if(DOM[v.dom]||v.note)l.push(`## Min bedømmelse\n\n${[DOM[v.dom],v.note].filter(Boolean).join('. ')}`);if(svaret(A,'svar','kommentar'))l.push(`## Aggos svar\n\n${[SVAR[A.svar],A.kommentar].filter(Boolean).join('. ')}`);return[`# ${i.titel}`,felter(i),...l].join('\n\n')}
+function prompt(i){
+  const linjer=(o,navne,a,b)=>Object.entries(o).filter(([,v])=>svaret(v,a,b)).map(([id,v])=>`- "${data.ideer[id]?.titel||v.titel}": ${navne[v[a]]||'kun kommentar'}. ${v[b]||''}`).join('\n')||'Ingen endnu.';
+  return `${data.regler}\n\n<holdninger>\nBrugerens holdninger til idéerne på tavlen:\n${linjer(data.holdninger,DOM,'dom','note')}\n</holdninger>\n\n<aggos_svar>\nAggos egne svar. De vejer mindst lige så tungt:\n${linjer(data.svar,SVAR,'svar','kommentar')}\n</aggos_svar>\n\n<findes_allerede>\n${alle().map(x=>`- ${x.titel}: ${x.hvad.slice(0,200)}`).join('\n')}\n</findes_allerede>\n\n<idé>\n${i.titel}\n\n${felter(i)}\n</idé>\n\nKom med præcis 2 alternativer til idéen. Det ene beholder kernen og løser det, brugeren er utilfreds med. Det andet er tydeligt anderledes, men rammer det, brugeren og Aggo ser ud til at kunne lide på tværs af tavlen. Gentag ikke noget, der findes allerede. Skriv ikke om brugerens holdninger i felterne, for Aggo kan komme til at læse dem.\n\nSvar kun med JSON: {"ideer":[{"titel":"","hvad":"","hvorfor":"","hvordan":"","hvornaar":"","forael":"${i.id}"}]}`;
+}
+
+// Køreplanen
+const varighed=m=>{const t=Math.floor(m/60),r=m%60;return[t&&t+' t',(r||!t)&&r+' min'].filter(Boolean).join(' ')};
+const kl=m=>`${String(Math.floor(m/60)%24).padStart(2,'0')}.${String(m%60).padStart(2,'0')}`;
+function tegnPlan(){
+  const p=data.plan,S=p.segmenter;for(const[id,v]of[['p_titel',p.titel],['p_start',p.start]])if(document.activeElement!==$(id))$(id).value=v;
+  let nu=p.start?+p.start.slice(0,2)*60+ +p.start.slice(3):null;const sum=S.reduce((a,s)=>a+s.minutter,0),slut=nu===null?null:nu+sum;
+  $('segmenter').replaceChildren(...S.map((s,n)=>{
+    const r=el('li',null,'seg');r.dataset.id=s.id;const g=knap('⠿',null,'greb','g-'+s.id);g.setAttribute('aria-label',`Flyt ${s.titel}. Brug piletasterne.`);g.onpointerdown=e=>start(e,r);
+    g.onkeydown=e=>{const d={ArrowUp:-1,ArrowDown:1}[e.key];if(d){e.preventDefault();ryk(n,n+d)}};
+    const t=knap(null,()=>aabnSeg(s),'txt','x-'+s.id);const tid=nu===null?'':`${kl(nu)}–${kl(nu+s.minutter)}, `;if(nu!==null)nu+=s.minutter;
+    t.append(el('b',s.titel),el('span',s.minutter?tid+varighed(s.minutter):nu===null?'Ingen tid sat':`${kl(nu)}, ingen tid sat`));if(s.note)t.append(el('span',s.note));
+    const q=el('div',null,'pile');for(const[tegn_,d,navn]of[['↑',-1,'op'],['↓',1,'ned']]){const b=knap(tegn_,()=>ryk(n,n+d),'',`r${d}-${s.id}`);b.setAttribute('aria-label',`Ryk ${s.titel} ${navn}`);b.disabled=n+d<0||n+d>=S.length;q.append(b)}
+    r.append(g,t,q);return r}));
+  $('tomplan').hidden=S.length>0;$('ialt').textContent=S.length?`I alt ${varighed(sum)}${slut===null?'':`, slutter kl. ${kl(slut)}`}`:'';
+}
+function ryk(fra,til){
+  const S=data.plan.segmenter;if(til<0||til>=S.length||til===fra)return;const ny=[...S],[x]=ny.splice(fra,1);ny.splice(til,0,x);data.plan.segmenter=ny;tegn();
+  kald('PUT','plan/orden',{ids:ny.map(s=>s.id)}).catch(e=>{toast(e.message);hent()});
+}
+// Træk: blokken følger fingeren, de andre viger, og rækkefølgen ændres først, når man slipper.
+function start(e,r){
+  if(e.button||traek)return;const R=[...$('segmenter').children],fra=R.indexOf(r),b=$('koereplan'),top=()=>b.scrollTop+scrollY;
+  const maal=R.map(x=>{const q=x.getBoundingClientRect();return q.top+q.height/2}),skub=r.offsetHeight+8,y0=e.clientY,s0=top();traek={til:fra};r.classList.add('traekkes');
+  const flyt=v=>{if(v.pointerId!==e.pointerId)return;const kant=v.clientY<60?-12:v.clientY>innerHeight-60?12:0;if(kant){b.scrollBy(0,kant);if(getComputedStyle(b).position==='static')scrollBy(0,kant)}
+    const dy=v.clientY-y0+top()-s0,midt=maal[fra]+dy;r.style.transform=`translateY(${dy}px)`;
+    let til=fra;while(til<R.length-1&&midt>maal[til+1])til++;while(til>0&&midt<maal[til-1])til--;traek.til=til;
+    R.forEach((x,n)=>{if(x!==r)x.style.transform=n>fra&&n<=til?`translateY(${-skub}px)`:n<fra&&n>=til?`translateY(${skub}px)`:''})};
+  const slip=v=>{if(v.pointerId!==e.pointerId)return;removeEventListener('pointermove',flyt);removeEventListener('pointerup',slip);removeEventListener('pointercancel',slip);const til=traek.til;traek=null;r.classList.remove('traekkes');R.forEach(x=>x.style.transform='');
+    const nu=data.plan.segmenter.findIndex(s=>s.id===r.dataset.id);if(v.type==='pointerup'&&nu===fra)ryk(fra,til);ned=false;if(venter)tegn()};
+  addEventListener('pointermove',flyt);addEventListener('pointerup',slip);addEventListener('pointercancel',slip);
+}
+for(const f of['titel','start'])$('p_'+f).onchange=()=>proev(()=>kald('PATCH','plan',{[f]:$('p_'+f).value}));
+
+// Tegn alt igen, men aldrig mens nogen skriver, trykker eller trækker
+const skriver=()=>document.activeElement?.tagName==='TEXTAREA'&&$('liste').contains(document.activeElement);
+function tegn(){
+  if(!data)return;if(skriver()||ned||traek){venter=true;return}venter=false;
+  const k=document.activeElement?.dataset?.k;for(const e of document.querySelectorAll('.vaert'))e.hidden=!vaert();
+  $('login').hidden=vaert()||somGaest;$('proeve').hidden=!somGaest;$('p_titel').disabled=$('p_start').disabled=$('nyseg').disabled=somGaest;$('koereplan').inert=somGaest;
+  tegnIdeer();tegnPlan();for(const b of $('faner').children)b.setAttribute('aria-pressed',b.dataset.f===$('main').dataset.fane);
+  if(k&&!document.querySelector('dialog[open]'))document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({preventScroll:true});
+}
+addEventListener('pointerdown',()=>ned=true,true);
+for(const t of['pointerup','pointercancel'])addEventListener(t,()=>setTimeout(()=>{ned=false;if(venter)tegn()},60),true);
+$('liste').addEventListener('focusout',()=>setTimeout(()=>{if(venter)tegn()},0));
+$('faner').onclick=e=>{const f=e.target.dataset.f;if(f){$('main').dataset.fane=f;tegn()}};
+
+// Dialoger
+let handling=null;
+function dialog(id,f){handling=f;const d=$(id);d.querySelector('.fejl').hidden=true;d.showModal()}
+for(const d of document.querySelectorAll('dialog')){
+  d.querySelector('.luk').onclick=()=>d.close();
+  d.querySelector('form').onsubmit=async e=>{e.preventDefault();const b=d.querySelector('.hoved'),f=d.querySelector('.fejl');f.hidden=true;b.disabled=true;try{await handling();d.close()}catch(x){f.textContent=x.message;f.hidden=false}b.disabled=false};
+}
+$('login').onclick=()=>{$('kode').value='';dialog('d_login',async()=>{await gemAlt();const gl=kode;kode=$('kode').value;try{await kald('GET','state');lager.gem(kode);aaben=null;await hent()}catch(e){kode=gl;throw e}})};
+$('logud').onclick=async()=>{await gemAlt();kode='';lager.gem('');aaben=null;data=null;hent()};
+$('somaggo').onclick=async()=>{await gemAlt();somGaest=true;aaben=null;hent()};
+$('proeveslut').onclick=()=>{somGaest=false;aaben=null;hent()};
+$('link').onclick=()=>kopier(location.origin+ROD,'Linket er kopieret. Send det kun til Aggo.');
+$('nyseg').onclick=()=>aabnSeg(null);
+function aabnSeg(s){
+  $('st').textContent=s?'Ret segment':'Nyt segment';$('s_titel').value=s?.titel||'';$('s_min').value=s?s.minutter||'':30;$('s_note').value=s?.note||'';$('s_slet').hidden=!s;
+  dialog('d_seg',()=>{const d={titel:$('s_titel').value,minutter:+$('s_min').value||0,note:$('s_note').value};return s?kald('PATCH','plan/segmenter/'+s.id,d):kald('POST','plan/segmenter',d)});
+  $('s_slet').onclick=()=>{$('d_seg').close();proev(async()=>{const plads=data.plan.segmenter.findIndex(x=>x.id===s.id);await kald('DELETE','plan/segmenter/'+s.id);toast('Segmentet er fjernet',()=>proev(()=>kald('POST','plan/segmenter',{...s,plads})))})};
+}
+$('ny').onclick=()=>aabnIde(null);
+function aabnIde(id,til){
+  const i=id?data.ideer[id]:{},v=til?i.gaest||i:i;$('it').textContent=til?'Tekst til Aggo':id?'Redigér idé':'Skriv en idé';$('i_hint').hidden=$('i_hilsenfelt').hidden=!til;$('i_hilsen').value=i.gaest?.hilsen||'';$('i_titel').required=!til;
+  for(const f of['titel',...FELT.map(f=>f[0])])$('i_'+f).value=v[f]||'';
+  dialog('d_ide',async()=>{const d={};for(const f of['titel',...FELT.map(f=>f[0])])d[f]=$('i_'+f).value;
+    if(til)return kald('PATCH','ideer/'+id,{gaest:d.titel.trim()?{...d,hilsen:$('i_hilsen').value}:null});
+    if(id)return kald('PATCH','ideer/'+id,d);const r=await kald('POST','ideer',{...d,kilde:'dig',vis:true});filter='alle';aaben=r.resultat.id;tegn();toast('Idéen er på tavlen, og Aggo kan se den')});
+}
+$('hentind').onclick=()=>{$('n_fil').value='';$('n_tekst').value='';dialog('d_ind',async()=>{
+  const t=$('n_fil').files[0]?await $('n_fil').files[0].text():$('n_tekst').value;let d;try{d=JSON.parse(t.slice(t.search(/[[{]/),Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'))+1))}catch{throw new Error('Det kunne ikke læses. Tag hele filen eller hele svaret med.')}
+  const r=(await kald('POST','import',Array.isArray(d)?{ideer:d}:d)).resultat;toast(`Hentet ind: ${r.ideer} idéer, ${r.holdninger} bedømmelser`)})};
+$('kopi').onclick=()=>{const{ideer,holdninger,svar,regler,plan}=data,a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({ideer,holdninger,svar,regler,plan},null,1)],{type:'application/json'}));a.download='aggos-idetavle.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+
+let ur=0;const kilde=new EventSource(ROD+'api/events');kilde.onmessage=()=>{clearTimeout(ur);ur=setTimeout(hent,150)};let foerste=true;kilde.onopen=()=>{if(!foerste)hent();foerste=false};
+hent();
+}</script></body></html>
