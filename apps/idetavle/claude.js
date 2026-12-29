@@ -49,7 +49,7 @@ function subject(state, type, id) {
   }
   const p = state.planer[id], r = p.reaktioner || {};
   return [`Titel: ${p.titel || "Uden navn"}`, p.niveau && `Niveau: ${p.niveau}`, p.dato && `Dag: ${p.dato}`, p.start && `Starter: ${p.start}`, p.note && `Om streamen: ${p.note}`, answer(r._plan) && `Streamerens svar: ${answer(r._plan)}`, "", "Segmenter i rækkefølge:",
-    ...p.segmenter.map((s) => `- ${s.under ? "(underpunkt) " : ""}${s.titel}${s.minutter ? `, ${s.minutter} min` : ""}${s.niveau ? `, ${s.niveau}` : ""}${s.note ? `\n  ${s.note}` : ""}${answer(r[s.id]) ? `\n  Streamerens svar: ${answer(r[s.id])}` : ""}`)].filter((x) => typeof x === "string").join("\n");
+    ...p.segmenter.map((s) => `- ${s.under ? "(underpunkt) " : ""}${s.titel}${s.minutter ? `, ca. ${s.minutter} min` : ""}${s.niveau ? `, ${s.niveau}` : ""}${s.note ? `\n  ${s.note}` : ""}${answer(r[s.id]) ? `\n  Streamerens svar: ${answer(r[s.id])}` : ""}`)].filter((x) => typeof x === "string").join("\n");
 }
 
 function question(state, type, id, kind) {

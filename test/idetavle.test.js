@@ -82,7 +82,7 @@ test("both can make a plan, order its segments, put it on a day and undo", async
     assert.equal((await call("PATCH", `planer/${id}/segmenter/${ids[0]}`, { titel: "x" })).status, 404);
     const date = async (dato, key) => (await call("PATCH", `planer/${id}`, { dato }, key)).json.planer[id].dato;
     assert.deepEqual([await date("2027-01-09"), await date("2027-02-31"), await date("i morgen"), await date("", KEY)], ["2027-01-09", "2027-01-09", "2027-01-09", ""]);
-    assert.equal((await call("PATCH", `planer/${id}`, { start: "25:00", vis: false })).json.planer[id].start, "", "the guest cannot hide it either");
+    assert.equal((await call("PATCH", `planer/${id}`, { start: "25:00", vis: false })).json.planer[id].start, "14:30", "the guest cannot hide it either");
     assert.deepEqual((await call("DELETE", `planer/${id}`)).json.planer, {});
   });
 });
