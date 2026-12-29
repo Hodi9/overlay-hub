@@ -23,7 +23,9 @@ const isObject = (value) => Boolean(value) && typeof value === "object" && !Arra
 const text = (value, max, fallback = "") => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim().slice(0, max) : fallback);
 const line = (value, max, fallback = "") => (typeof value === "string" ? text(value.replace(/\s+/g, " "), max) : fallback);
 
-export const emptyState = () => ({ ideer: {}, holdninger: {}, svar: {}, regler: "", planer: {}, hylde: [] });
+export const emptyState = () => ({ ideer: {}, holdninger: {}, svar: {}, regler: "", planer: {}, hylde: [], raad: {}, forbrug: {} });
+
+// raad: Claude's answers by target ("plan_<id>" or "ide_<id>") and kind. forbrug: dollars spent this month. Both only for the host.
 
 // A plan from before the pipeline: hidden is a draft, shown is up for judgement or, with a date, planned.
 const firstStatus = ({ vis, dato }) => (!vis ? "ide" : dato ? "planlagt" : "vurdering");
@@ -31,9 +33,9 @@ const firstStatus = ({ vis, dato }) => (!vis ? "ide" : dato ? "planlagt" : "vurd
 // The first version had one plan without a date. It keeps a fixed id, so reading twice gives the same plan.
 export function upgrade(state) {
   const { plan, ...rest } = state;
-  if (rest.planer) return { ...rest, hylde: rest.hylde || [], planer: Object.fromEntries(Object.entries(rest.planer).map(([id, p]) => [id, p.status ? p : { ...p, status: firstStatus(p) }])) };
+  if (rest.planer) return { ...rest, hylde: rest.hylde || [], raad: rest.raad || {}, forbrug: rest.forbrug || {}, planer: Object.fromEntries(Object.entries(rest.planer).map(([id, p]) => [id, p.status ? p : { ...p, status: firstStatus(p) }])) };
   const used = plan && (plan.titel || plan.start || plan.segmenter?.length);
-  return { ...rest, hylde: [], planer: used ? { foerste: { ...cleanPlan(plan, { vis: true, nr: 0 }), segmenter: plan.segmenter } } : {} };
+  return { ...rest, hylde: [], raad: {}, forbrug: {}, planer: used ? { foerste: { ...cleanPlan(plan, { vis: true, nr: 0 }), segmenter: plan.segmenter } } : {} };
 }
 
 function cleanLinks(input) {

@@ -253,3 +253,65 @@ test("the pipeline: a draft is hidden, moving on shows it, and the date and the 
   const { planer } = upgrade({ ...emptyState(), planer: { a: old(false, "2027-01-05"), b: old(true, ""), c: old(true, "2027-01-05") } });
   assert.deepEqual(Object.values(planer).map((plan) => [plan.status, plan.vis]), [["ide", false], ["vurdering", true], ["planlagt", true]]);
 });
+
+// A stand-in for the Claude API: answers with the given JSON as a stream.
+async function withClaude(reply, fn) {
+  const asked = [];
+  const app = express();
+  app.use(express.json({ limit: "5mb" }));
+  app.post("/v1/messages", (req, res) => {
+    asked.push({ body: req.body, key: req.headers["x-api-key"] });
+    const { status = 200, svar, stop = "end_turn" } = reply(asked.length);
+    if (status !== 200) return res.status(status).json({ type: "error", error: { type: "x", message: "nej" } });
+    const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+    res.set("Content-Type", "text/event-stream");
+    send("message_start", { message: { id: "m", type: "message", role: "assistant", model: req.body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10000, output_tokens: 1 } } });
+    send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+    send("content_block_delta", { index: 0, delta: { type: "text_delta", text: JSON.stringify(svar) } });
+    send("content_block_stop", { index: 0 });
+    send("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 2000 } });
+    send("message_stop", {});
+    res.end();
+  });
+  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  try { await fn(`http://127.0.0.1:${server.address().port}`, asked); } finally { server.closeAllConnections(); server.close(); }
+}
+
+test("Claude's advice: only for the host, never seen by the guest, and within the limit", async () => {
+  const svar = { dom: "ret", begrundelse: "HEMMELIG dom", virker: "Ja", huller: [{ titel: "Midten", oejeblik: "Efter en time", rettelse: "Kort den" }] };
+  await withClaude((n) => (n === 1 ? { svar } : { status: 401 }), async (baseURL, asked) => {
+    await withApp({ password: KEY, claude: { apiKey: "test", baseURL, limit: 0.5 } }, async (call) => {
+      await call("POST", "import", BOARD, KEY);
+      const settled = async (key, kind) => { for (let i = 0; i < 100; i++) { const { json } = await call("GET", "state", undefined, KEY); if (json.raad[key]?.[kind] && !json.raad[key][kind].venter) return json; await new Promise((resolve) => setTimeout(resolve, 20)); } throw new Error("no answer"); };
+      assert.equal((await call("POST", "raad/ide/vist/huller")).status, 401);
+      assert.equal((await call("GET", "raad/ide/vist/huller")).status, 401);
+      assert.equal(asked.length, 0);
+      assert.equal((await call("POST", "raad/ide/findes-ikke/huller", {}, KEY)).status, 404);
+      assert.equal((await call("POST", "raad/ide/vist/andet", {}, KEY)).status, 404);
+      const [one, two] = await Promise.all([call("POST", "raad/ide/vist/huller", {}, KEY), call("POST", "raad/ide/vist/huller", {}, KEY)]);
+      assert.deepEqual([one.status, two.status].sort(), [200, 409], "one question at a time");
+      const host = await settled("ide_vist", "huller");
+      assert.deepEqual(host.raad.ide_vist.huller.svar, svar);
+      assert.equal(host.claude.brugt.toFixed(3), "0.080", "the real price, not what was set aside");
+      assert.match(asked[0].body.messages[0].content, /HEMMELIG note/);
+      const guest = await call("GET", "state");
+      assert.doesNotMatch(guest.text, /HEMMELIG|raad|claude|forbrug/);
+      await call("POST", "raad/plan/kladde/alternativer", {}, KEY);
+      const after = await settled("plan_kladde", "alternativer");
+      assert.match(after.raad.plan_kladde.alternativer.fejl, /Nøglen/);
+      assert.equal(after.claude.brugt.toFixed(3), "0.080", "a refused question costs nothing");
+      assert.equal((await call("DELETE", "raad/ide/vist/huller", undefined, KEY)).json.raad.ide_vist.huller, undefined);
+    });
+    await withApp({ password: KEY, claude: { apiKey: "test", baseURL, limit: 0.1 } }, async (call) => {
+      await call("POST", "import", BOARD, KEY);
+      const before = asked.length;
+      assert.equal((await call("POST", "raad/ide/vist/huller", {}, KEY)).status, 402);
+      assert.equal(asked.length, before);
+    });
+  });
+  await withApp({ password: KEY, claude: { limit: 5 } }, async (call) => {
+    await call("POST", "import", BOARD, KEY);
+    assert.equal((await call("POST", "raad/ide/vist/huller", {}, KEY)).status, 503);
+    assert.match((await call("GET", "raad/ide/vist/alternativer", undefined, KEY)).json.tekst, /Vist idé[^]*JSON/);
+  });
+});
