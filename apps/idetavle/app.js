@@ -177,7 +177,7 @@ export function createIdeaBoardApp({ pool = null, password = process.env.IDETAVL
     if (Object.keys(state.planer).length >= MAX_PLANS) throw problem(400, "Der er ikke plads til flere køreplaner. Slet en gammel først.");
     const id = crypto.randomUUID();
     const { status, vis, gaest } = req.body || {}, own = !req.isHost || gaest === true;
-    const plan = cleanPlan({ ...req.body, gaest: own, status: status || (req.isHost ? undefined : req.body?.dato ? "planlagt" : "ide"), vis: !req.isHost || visibleAs(status, own, vis === true) }); // a new plan of the host starts as a hidden draft
+    const plan = cleanPlan({ start: "14:30", ...req.body, gaest: own, status: status || (req.isHost ? undefined : req.body?.dato ? "planlagt" : "ide"), vis: !req.isHost || visibleAs(status, own, vis === true) }); // a new plan of the host starts as a hidden draft
     state.planer[id] = { ...plan, segmenter: cleanSegments(req.body?.segmenter).map((segment) => checkIdea(state, req, segment)), reaktioner: cleanReactions(req.body?.reaktioner) }; // reaktioner: used to undo a removal
     return { id };
   }));
