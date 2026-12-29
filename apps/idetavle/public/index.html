@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#191919);--ink:light-dark(#24231f,#ebeae6);--soft:light-dark(#6a6862,#a9a7a0);--line:light-dark(#dddbd5,#3b3a37);--fill:light-dark(#f5f4f1,#242422);--sel:light-dark(#e9e7e2,#343330);--ko:light-dark(#2f6b4a,#8fcfab);--re:light-dark(#855a12,#e2bd76);--dr:light-dark(#a03d3d,#eda3a0)}
+:root{color-scheme:light;--bg:#faf5e9;--ink:#24231f;--soft:#655f54;--line:#dbd2bf;--fill:#f2ead9;--sel:#e7dcc5;--ko:#2f6b4a;--re:#7a5110;--dr:#a03d3d}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Familjen Grotesk",system-ui,sans-serif}
@@ -72,9 +72,9 @@ select{font:inherit;color:inherit;width:100%;min-height:44px;border:1px solid va
 .dom .valgene{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-bottom:10px}
 .status{min-height:24px;font-size:15px;color:var(--soft)}
 .koer,.godkendt{color:var(--ko)!important}.ret{color:var(--re)!important}.drop,.afvist{color:var(--dr)!important}
-.easy{--n:light-dark(#d3ecd9,#214531);--nt:light-dark(#1d5535,#a9e2bf);--nk:light-dark(#3f9a62,#57b27c)}
-.medium{--n:light-dark(#ffe99c,#4d3f0d);--nt:light-dark(#5e4700,#f7dc82);--nk:light-dark(#dba800,#d9b02c)}
-.hard{--n:light-dark(#f9d6d3,#582726);--nt:light-dark(#8a2424,#f8b9b5);--nk:light-dark(#cc4b45,#dd6a64)}
+.easy{--n:#c5e6ce;--nt:#1d5535;--nk:#3f9a62}
+.medium{--n:#ffdb5c;--nt:#4f3b00;--nk:#e0a800}
+.hard{--n:#f8c9c5;--nt:#7d1d1d;--nk:#cc4b45}
 .niv{background:var(--n);color:var(--nt)!important;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:600;line-height:1.5}
 .nivvalg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}.nivvalg>span{font-weight:600;margin-right:4px}
 .nivvalg button::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--nk);margin-right:8px}
