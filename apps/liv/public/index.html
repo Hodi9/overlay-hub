@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<title>Liv — Overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  /* Everything is measured in --px, one "game pixel", so the art stays on one grid at every size. */
+  #row { --px: 5px; position: absolute; display: flex; gap: calc(var(--px) * 7); top: 48px; left: 48px; opacity: 0; transition: opacity .3s; }
+  #row.on { opacity: 1; }
+  #row.right { left: auto; right: 48px; }
+  #row.bottom { top: auto; bottom: 48px; }
+  #row.center { left: 50%; transform: translateX(-50%); }
+
+  /* A stone-grey panel with a light edge top left and a dark one bottom right, like an inventory window. */
+  .card {
+    position: relative; width: calc(var(--px) * 44); padding: calc(var(--px) * 3);
+    background: #c6c6c6; border: var(--px) solid #0c0c0c;
+    box-shadow: inset var(--px) var(--px) 0 #fff, inset calc(var(--px) * -1) calc(var(--px) * -1) 0 #555;
+  }
+  .face { position: relative; aspect-ratio: 1; overflow: hidden; background: #8b8b8b; border: var(--px) solid; border-color: #373737 #fff #fff #373737; }
+  .face img { display: block; width: 100%; height: 100%; object-fit: cover; transition: filter .5s; }
+  .face .letter { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: #5d8c3a; font: 600 calc(var(--px) * 22)/1 "Pixelify Sans", monospace; text-shadow: calc(var(--px) * 1) calc(var(--px) * 1) 0 #2c451b; transition: filter .5s; }
+  .hurt { position: absolute; inset: 0; background: #ff1a1a; opacity: 0; }
+  .out { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(90, 0, 0, .5); color: #ff5555; font: 600 calc(var(--px) * 12)/1 "Pixelify Sans", monospace; text-shadow: var(--px) var(--px) 0 #3f0000; opacity: 0; }
+  .name { margin: calc(var(--px) * 1.6) 0 calc(var(--px) * 1.2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; color: #fff; font: 600 calc(var(--px) * 7)/1.15 "Pixelify Sans", monospace; text-shadow: calc(var(--px) * .7) calc(var(--px) * .7) 0 #3f3f3f; }
+  .hearts { display: flex; justify-content: space-between; padding: 0 var(--px); }
+  .heart { position: relative; width: calc(var(--px) * 11); height: calc(var(--px) * 10); }
+  .heart svg { position: absolute; inset: 0; width: 100%; height: 100%; shape-rendering: crispEdges; }
+  .heart .full { opacity: 0; }
+  .heart.on .full { opacity: 1; }
+  .bit { position: absolute; width: calc(var(--px) * 1.05); height: calc(var(--px) * 1.05); z-index: 5; pointer-events: none; }
+
+  .card.dead .face img, .card.dead .letter { filter: grayscale(1) brightness(.65); }
+  .card.dead .out { opacity: 1; }
+  /* The last heart trembles, as it does in the game when you are nearly dead. */
+  .card.last .heart.on { animation: tremble .36s steps(1) infinite; }
+  @keyframes tremble { 0%, 100% { transform: none; } 25% { transform: translateY(calc(var(--px) * -1)); } 75% { transform: translateY(var(--px)); } }
+</style>
+</head>
+<body>
+<div id="row"></div>
+<script>
+(function () {
+  // The heart, one character per pixel: o outline, r red, d dark red, l light, w shine.
+  var HEART = [
+    '..ooo.ooo..',
+    '.orrrorrro.',
+    'orwwrrrrrdo',
+    'orwlrrrrrdo',
+    'orrrrrrrrdo',
+    'orrrrrrrddo',
+    '.orrrrrddo.',
+    '..orrrddo..',
+    '...orddo...',
+    '....ooo....'
+  ];
+  var COLOR = { o: '#0c0c0c', r: '#f01818', d: '#a80f0f', l: '#ff8f8f', w: '#ffffff' };
+  var params = new URLSearchParams(location.search);
+  var row = document.getElementById('row');
+  var cards = {};
+  var profile = params.get('profile');
+
+  // ?corner=top-left (default), top-center, top-right, bottom-… ; ?spiller=1 shows only one of the players.
+  var corner = String(params.get('corner') || '').split('-');
+  ['bottom', 'right', 'center'].forEach(function (side) { row.classList.toggle(side, corner.indexOf(side) !== -1); });
+  var only = params.get('spiller');
+
+  function svg(kind, paint) {
+    var rects = '';
+    HEART.forEach(function (line, y) {
+      line.split('').forEach(function (c, x) {
+        var fill = paint(c);
+        if (fill) rects += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + fill + '"/>';
+      });
+    });
+    return '<svg class="' + kind + '" viewBox="0 0 11 10">' + rects + '</svg>';
+  }
+  var EMPTY = svg('empty', function (c) { return c === '.' ? null : c === 'o' ? COLOR.o : '#3a3a3a'; });
+  var FULL = svg('full', function (c) { return COLOR[c]; });
+  var WHITE = svg('white', function (c) { return c === '.' ? null : c === 'o' ? '#fff' : '#ff9d9d'; });
+
+  function makeCard() {
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<div class="face"><span class="letter"></span><img alt="" hidden><div class="hurt"></div><div class="out">UDE</div></div><div class="name"></div><div class="hearts">' +
+      [0, 1, 2].map(function () { return '<div class="heart">' + EMPTY + FULL + '</div>'; }).join('') + '</div>';
+    return card;
+  }
+
+  // The heart blinks white, then breaks into its own pixels, which fly out and fall.
+  function breakHeart(heart, delay) {
+    var px = heart.offsetWidth / 11;
+    var flash = document.createElement('div');
+    flash.innerHTML = WHITE;
+    heart.appendChild(flash);
+    flash.animate([{ opacity: 1 }, { opacity: 0, offset: .17 }, { opacity: 1, offset: .34 }, { opacity: 0, offset: .5 }, { opacity: 1, offset: .67 }, { opacity: 1 }], { duration: 480, delay: delay, easing: 'steps(1)', fill: 'both' });
+    heart.querySelector('.full').animate([{ opacity: 1 }, { opacity: 1 }], { duration: 480 + delay });
+    setTimeout(function () {
+      flash.remove();
+      HEART.forEach(function (line, y) {
+        line.split('').forEach(function (c, x) {
+          if (c === '.' || c === 'o') return;
+          var bit = document.createElement('i');
+          bit.className = 'bit';
+          bit.style.cssText = 'left:' + x * px + 'px;top:' + y * px + 'px;background:' + COLOR[c];
+          heart.appendChild(bit);
+          var dx = ((x - 5) * 1.6 + (Math.random() - .5) * 9) * px, up = (5 + Math.random() * 11) * px, down = (22 + Math.random() * 16) * px;
+          bit.animate([
+            { transform: 'none', easing: 'cubic-bezier(.1,.7,.4,1)' },
+            { transform: 'translate(' + dx * .55 + 'px,' + -up + 'px) scale(1.25)', offset: .32, easing: 'cubic-bezier(.5,0,.9,.6)' },
+            { transform: 'translate(' + dx + 'px,' + down + 'px) scale(.5)', opacity: 1, offset: .9 },
+            { transform: 'translate(' + dx + 'px,' + down * 1.1 + 'px) scale(.3)', opacity: 0 }
+          ], { duration: 850 + Math.random() * 350, fill: 'forwards' }).onfinish = function () { bit.remove(); };
+        });
+      });
+    }, 480 + delay);
+  }
+
+  function hurt(card) {
+    var px = parseFloat(getComputedStyle(row).getPropertyValue('--px'));
+    card.querySelector('.hurt').animate([{ opacity: .65 }, { opacity: .5, offset: .6 }, { opacity: 0 }], { duration: 650 });
+    card.animate([0, -3, 3, -2, 2, -1, 0].map(function (n) { return { transform: 'translateX(' + n * px + 'px) rotate(' + n * .8 + 'deg)' }; }), { duration: 480 });
+  }
+
+  function fill(heart, delay) {
+    heart.querySelector('.full').animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1.3)', offset: .6 }, { opacity: 1, transform: 'none' }], { duration: 320, delay: delay, fill: 'backwards' });
+  }
+
+  function avatarUrl(p) {
+    return '/liv/api/avatar/' + encodeURIComponent(p.id) + '?v=' + encodeURIComponent(p.avatar) + (profile ? '&profile=' + encodeURIComponent(profile) : '');
+  }
+
+  function render(state) {
+    row.style.setProperty('--px', 5 * (Number(state.plan && state.plan.scale) || 1) + 'px');
+    state.players.forEach(function (p) {
+      if (only && p.id !== only) return;
+      var known = cards[p.id];
+      var card = known ? known.node : row.appendChild(makeCard());
+      var before = known ? known.lives : p.lives; // nothing breaks just because the page was opened
+      var img = card.querySelector('img'), letter = card.querySelector('.letter');
+      card.querySelector('.name').textContent = p.name;
+      letter.textContent = p.name.charAt(0).toUpperCase();
+      if (!known || known.avatar !== p.avatar) {
+        img.hidden = !p.avatar;
+        if (p.avatar) img.src = avatarUrl(p); else img.removeAttribute('src');
+      }
+      letter.hidden = Boolean(p.avatar);
+      letter.style.display = p.avatar ? 'none' : '';
+      card.querySelectorAll('.heart').forEach(function (heart, i) {
+        heart.classList.toggle('on', i < p.lives);
+        if (i >= p.lives && i < before) breakHeart(heart, (before - 1 - i) * 150);
+        if (i < p.lives && i >= before) fill(heart, (i - before) * 140);
+      });
+      if (p.lives < before) hurt(card);
+      var out = card.querySelector('.out');
+      if (p.lives === 0 && before > 0) {
+        out.animate([{ opacity: 0, transform: 'scale(2.6)' }, { opacity: 1, transform: 'scale(1)', offset: .7 }, { opacity: 1, transform: 'scale(1)' }], { duration: 420, delay: 620, easing: 'steps(7)', fill: 'backwards' });
+      }
+      card.classList.toggle('dead', p.lives === 0);
+      card.classList.toggle('last', p.lives === 1);
+      cards[p.id] = { node: card, lives: p.lives, avatar: p.avatar };
+    });
+    row.classList.add('on');
+  }
+
+  // ?demo=1 plays by itself, without touching the real lives.
+  if (params.get('demo')) {
+    fetch('/liv/api/state').then(function (r) { return r.json(); }).then(function (state) {
+      var step = 0, order = [0, 2, 0, 1, 0, 2];
+      state.players.forEach(function (p) { p.lives = 3; });
+      render(state);
+      setInterval(function () {
+        if (step === order.length) { step = 0; state.players.forEach(function (p) { p.lives = 3; }); }
+        else state.players[order[step++]].lives--;
+        render(state);
+      }, 2200);
+    });
+    return;
+  }
+
+  new EventSource('/liv/api/events').onmessage = function (event) { render(JSON.parse(event.data)); };
+})();
+</script>
+</body>
+</html>

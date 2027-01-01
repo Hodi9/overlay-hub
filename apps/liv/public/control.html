@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liv — Kontrolpanel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --display: "Instrument Serif", Georgia, serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --r: 3px;
+    --bg: #0b0b0d;
+    --paper: #151518;
+    --raised: #1d1d21;
+    --ink: #ededed;
+    --muted: #9b9ba4;
+    --line: #2b2b31;
+    --lime: #c9f36b;
+    --green: #72c99b;
+    --soft: #192923;
+    --danger: #e0707a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 16px 72px; background: var(--bg); color: var(--ink); font: 400 15px/1.4 "Schibsted Grotesk", system-ui, sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  a { color: var(--lime); }
+  [hidden] { display: none !important; }
+
+  .label { margin: 0 0 10px; font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0 0 8px; font: 400 clamp(40px, 9vw, 56px)/.95 var(--display); letter-spacing: -.02em; }
+  h1 em { font-style: italic; color: var(--lime); }
+  .lede { margin: 0 0 26px; color: var(--muted); font-size: 14px; }
+  section { margin-bottom: 26px; }
+
+  input[type="text"], input[type="password"] {
+    width: 100%; min-width: 0; padding: 10px 12px; font: inherit; color: var(--ink);
+    background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); outline: none;
+  }
+  input[type="text"]:focus, input[type="password"]:focus { border-color: var(--green); }
+  button {
+    font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+    padding: 10px 12px; color: var(--ink); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r);
+  }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--lime); border-color: var(--lime); color: var(--bg); }
+  button.primary:hover { filter: brightness(1.06); }
+  button.danger:hover { color: var(--danger); border-color: var(--danger); }
+  button[aria-pressed="true"] { background: var(--soft); border-color: var(--green); color: var(--lime); }
+
+  .box { padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
+  .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .line > input { flex: 1 1 200px; }
+  .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .player { display: grid; gap: 10px; align-content: start; }
+  .top { display: flex; gap: 10px; align-items: center; }
+  .top label { flex: none; width: 56px; height: 56px; display: grid; place-items: center; overflow: hidden; cursor: pointer; background: var(--raised); border: 1px dashed var(--muted); border-radius: var(--r); font-size: 11px; color: var(--muted); text-align: center; }
+  .top label:focus-within { outline: 2px solid var(--lime); }
+  .top label input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .top img { width: 100%; height: 100%; object-fit: cover; }
+  .lives { font-size: 26px; line-height: 1; letter-spacing: 4px; color: #f03a3a; }
+  .lives i { font-style: normal; color: var(--line); }
+  .lose { padding: 22px 10px; background: #a31f2a; border-color: #a31f2a; color: #fff; font-size: 13px; }
+  input[type="range"] { flex: 1; accent-color: var(--lime); height: 28px; }
+  kbd { font: 500 12px/1 var(--mono); padding: 2px 5px; background: var(--raised); border: 1px solid var(--line); border-radius: 2px; }
+  .status { min-height: 1.2em; font-size: 13px; color: var(--muted); }
+  .status.error { color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="label">Dreamglow · Overlay</p>
+    <h1>Try Not <em>To Laugh</em></h1>
+    <p class="lede">Tryk <b>Griner</b>, når en af dem griner, så går et hjerte i stykker på <a href="/liv/" target="_blank">overlayet</a>. På tastaturet: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> tager et liv, og <kbd>Z</kbd> fortryder.</p>
+  </header>
+
+  <section id="auth" hidden>
+    <p class="label">Adgangskode</p>
+    <div class="box line">
+      <input type="password" id="token" placeholder="Adgangskode" autocomplete="off">
+      <button class="primary" id="save-token">Gem</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="players" id="players"></div>
+  </section>
+
+  <section class="line">
+    <button type="button" id="undo">Fortryd</button>
+    <button type="button" id="reset">Ny runde: alle får 3 liv</button>
+  </section>
+
+  <section>
+    <p class="label">Størrelse på overlayet · <span id="scale-label">100 %</span></p>
+    <div class="box line">
+      <input type="range" id="scale" min="50" max="200" step="5" value="100" aria-label="Størrelse på overlayet">
+    </div>
+  </section>
+
+  <div class="status" id="status" role="status"></div>
+</div>
+
+<script>
+(function () {
+  var API = '/liv/api';
+  var TOKEN_KEY = 'liv-control-token';
+  var $ = function (id) { return document.getElementById(id); };
+  var profile = new URLSearchParams(location.search).get('profile');
+  var rows = {}, order = [], rejected = false;
+
+  function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function say(message, isError) {
+    $('status').textContent = message;
+    $('status').className = 'status' + (isError ? ' error' : '');
+  }
+
+  function act(path, method, body) {
+    var headers = { 'x-liv-key': getToken() };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return fetch(API + path, { method: method, headers: headers, body: body === undefined ? undefined : JSON.stringify(body) }).then(function (r) {
+      return r.json().then(function (data) {
+        if (r.status === 401) { rejected = true; $('auth').hidden = false; }
+        if (!r.ok) { say(data.error || 'Noget gik galt. Prøv igen.', true); return null; }
+        rejected = false;
+        say('');
+        if (data.players) render(data);
+        return data;
+      });
+    }).catch(function () { say('Ingen forbindelse til serveren. Prøv igen.', true); });
+  }
+
+  // A square crop from the middle, small enough to send.
+  function readPicture(file) {
+    return createImageBitmap(file).then(function (img) {
+      var side = Math.min(img.width, img.height), out = Math.min(400, side);
+      var canvas = document.createElement('canvas');
+      canvas.width = canvas.height = out;
+      canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
+      return canvas.toDataURL('image/webp', 0.9);
+    });
+  }
+
+  function makeRow(id, number) {
+    var node = document.createElement('div');
+    node.className = 'box player';
+    node.innerHTML = '<div class="top"><label title="Vælg billede"><span>Vælg billede</span><img alt="" hidden><input type="file" accept="image/*" aria-label="Vælg billede"></label><input type="text" maxlength="20" aria-label="Navn"></div>' +
+      '<div class="lives" role="img"></div><button type="button" class="lose">Griner (' + number + ')</button><button type="button" class="gain">Giv et liv tilbage</button>';
+    var path = '/players/' + encodeURIComponent(id);
+    var file = node.querySelector('input[type="file"]'), name = node.querySelector('input[type="text"]');
+    node.querySelector('.lose').onclick = function () { act(path + '/lose', 'POST'); };
+    node.querySelector('.gain').onclick = function () { act(path + '/gain', 'POST'); };
+    name.onchange = function () { act(path, 'PATCH', { name: name.value }); };
+    name.onkeydown = function (event) { if (event.key === 'Enter') name.blur(); };
+    file.onchange = function () {
+      if (!file.files[0]) return;
+      readPicture(file.files[0]).then(function (dataUrl) { return act(path + '/avatar', 'PUT', { dataUrl: dataUrl }); })
+        .catch(function () { say('Billedet kunne ikke læses. Vælg en PNG, JPG eller WebP.', true); });
+      file.value = '';
+    };
+    return node;
+  }
+
+  function render(state) {
+    $('auth').hidden = !state.passwordRequired || (Boolean(getToken()) && !rejected);
+    order = state.players.map(function (p) { return p.id; });
+    state.players.forEach(function (p, i) {
+      var node = rows[p.id] || (rows[p.id] = $('players').appendChild(makeRow(p.id, i + 1)));
+      var name = node.querySelector('input[type="text"]'), img = node.querySelector('img'), lives = node.querySelector('.lives');
+      if (document.activeElement !== name) name.value = p.name;
+      img.hidden = !p.avatar;
+      node.querySelector('label span').hidden = Boolean(p.avatar);
+      if (p.avatar && img.dataset.v !== p.avatar) {
+        img.dataset.v = p.avatar;
+        img.src = API + '/avatar/' + encodeURIComponent(p.id) + '?v=' + encodeURIComponent(p.avatar) + (profile ? '&profile=' + encodeURIComponent(profile) : '');
+      }
+      lives.innerHTML = '♥'.repeat(p.lives) + '<i>' + '♥'.repeat(3 - p.lives) + '</i>';
+      lives.setAttribute('aria-label', p.lives + ' liv');
+      node.querySelector('.lose').disabled = p.lives === 0;
+      node.querySelector('.gain').disabled = p.lives === 3;
+    });
+    $('undo').disabled = !state.canUndo;
+    var percent = Math.round(state.plan.scale * 100);
+    if (document.activeElement !== $('scale')) $('scale').value = percent;
+    $('scale-label').textContent = percent + ' %';
+  }
+
+  $('undo').onclick = function () { act('/undo', 'POST'); };
+  $('reset').onclick = function () { act('/reset', 'POST'); };
+  $('scale').onchange = function () { act('/plan', 'PATCH', { scale: Number($('scale').value) / 100 }); };
+  $('scale').oninput = function () { $('scale-label').textContent = $('scale').value + ' %'; };
+
+  document.addEventListener('keydown', function (event) {
+    // Not while typing, not with Ctrl/Cmd, and a key held down counts once.
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || /^(text|password)$/.test(event.target.type || '')) return;
+    if (/^[1-9]$/.test(event.key) && order[event.key - 1]) act('/players/' + encodeURIComponent(order[event.key - 1]) + '/lose', 'POST');
+    else if (event.key.toLowerCase() === 'z') act('/undo', 'POST');
+  });
+
+  $('token').value = getToken();
+  $('save-token').onclick = function () {
+    try { localStorage.setItem(TOKEN_KEY, $('token').value.trim()); } catch (e) {}
+    act('/login', 'POST', {}).then(function (ok) { if (ok) { $('auth').hidden = true; say('Koden virker og er gemt på denne enhed.'); } });
+  };
+  $('token').onkeydown = function (event) { if (event.key === 'Enter') $('save-token').click(); };
+
+  new EventSource(API + '/events').onmessage = function (event) { render(JSON.parse(event.data)); };
+})();
+</script>
+</body>
+</html>
